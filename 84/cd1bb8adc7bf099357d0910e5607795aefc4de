@@ -1,0 +1,62 @@
+.gitignore
+  h_6d5d227c7546e9 1-7
+README.md
+  h_6d5d227c7546e9 1-69
+RESEARCH.md
+  h_6d5d227c7546e9 1-121
+index.html
+  h_6d5d227c7546e9 1-17
+package.json
+  h_6d5d227c7546e9 1-31
+pnpm-lock.yaml
+  h_6d5d227c7546e9 1-1838
+src/App.tsx
+  h_6d5d227c7546e9 1-176
+src/components/Panels.tsx
+  h_6d5d227c7546e9 1-166
+src/components/Sidebar.tsx
+  h_6d5d227c7546e9 1-125
+src/components/TaskCard.tsx
+  h_6d5d227c7546e9 1-75
+src/components/TaskDrawer.tsx
+  h_6d5d227c7546e9 1-214
+src/components/Topbar.tsx
+  h_6d5d227c7546e9 1-83
+src/components/TrendChart.tsx
+  h_6d5d227c7546e9 1-83
+src/components/ui.tsx
+  h_6d5d227c7546e9 1-237
+src/data/derive.ts
+  h_6d5d227c7546e9 1-202
+src/data/mock.ts
+  h_6d5d227c7546e9 1-340
+src/data/types.ts
+  h_6d5d227c7546e9 1-59
+src/index.css
+  h_6d5d227c7546e9 1-156
+src/lib/utils.ts
+  h_6d5d227c7546e9 1-19
+src/main.tsx
+  h_6d5d227c7546e9 1-10
+src/views/Board.tsx
+  h_6d5d227c7546e9 1-153
+src/views/Overview.tsx
+  h_6d5d227c7546e9 1-313
+src/views/Report.tsx
+  h_6d5d227c7546e9 1-227
+tsconfig.json
+  h_6d5d227c7546e9 1-17
+vite.config.ts
+  h_6d5d227c7546e9 1-8
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "84cd1bb8adc7bf099357d0910e5607795aefc4de",
+  "prompts": {},
+  "humans": {
+    "h_6d5d227c7546e9": {
+      "author": "ext.lierbao1 <ext.lierbao1@jd.com>"
+    }
+  }
+}
