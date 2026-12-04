@@ -16,10 +16,14 @@ export function Sidebar({
   view,
   onChange,
   stats,
+  online = false,
+  onOpenSettings,
 }: {
   view: ViewKey
   onChange: (v: ViewKey) => void
   stats: WeekStats
+  online?: boolean
+  onOpenSettings?: () => void
 }) {
   return (
     <aside className="sticky top-0 z-40 hidden h-screen w-[248px] shrink-0 flex-col border-r border-line/80 bg-[#0b0a09]/70 px-4 pb-4 pt-6 backdrop-blur-xl lg:flex">
@@ -94,9 +98,16 @@ export function Sidebar({
       </div>
 
       <div className="mt-auto space-y-2 pt-6">
-        <button className="focus-ring flex w-full items-center gap-2 rounded-[10px] px-2.5 py-2 text-[12.5px] text-muted transition-colors hover:bg-white/[0.03] hover:text-ink">
+        <button
+          onClick={onOpenSettings}
+          className="focus-ring flex w-full items-center gap-2 rounded-[10px] px-2.5 py-2 text-[12.5px] text-muted transition-colors hover:bg-white/[0.03] hover:text-ink"
+        >
           <Settings className="h-4 w-4 text-faint" strokeWidth={1.8} />
           设置
+          <span className="ml-auto flex items-center gap-1.5 font-mono text-[9px] text-faint">
+            <span className={cn('h-1 w-1 rounded-full', online ? 'bg-mint' : 'bg-faint')} />
+            {online ? '在线' : '本地'}
+          </span>
         </button>
         <div className="flex items-center gap-2.5 rounded-[10px] border border-line/60 bg-white/[0.02] px-2.5 py-2">
           <span className="grid h-7 w-7 place-items-center rounded-full border border-copper/30 bg-copper/10 text-[11px] text-copper">

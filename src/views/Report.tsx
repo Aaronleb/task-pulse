@@ -1,21 +1,32 @@
 import { useMemo, useState } from 'react'
-import { Check, Copy, Download, FileText } from 'lucide-react'
+import { Check, Copy, Download, FileText, Loader2, Send, Settings2 } from 'lucide-react'
 import { reportMarkdown, risks, teamLoad, weekStats } from '../data/derive'
 import type { Task } from '../data/types'
+import { api, WEEKDAYS, type Delivery, type PublicSettings } from '../lib/api'
 import { cn } from '../lib/utils'
 
-const SECTIONS = [
-  { title: '本周概览', desc: '交付数、在办、交付率' },
-  { title: '本周完成', desc: '按项目归集的交付清单' },
-  { title: '进行中', desc: '进度与截止时间' },
-  { title: '风险与阻塞', desc: '需本周内解决' },
-  { title: '下周计划', desc: '未来 7 天排期' },
-  { title: '人力投入', desc: '人日与超载情况' },
-]
-
-export function Report({ weekIdx, tasks }: { weekIdx: number; tasks: Task[] }) {
+export function Report({
+  weekIdx,
+  tasks,
+  settings,
+  deliveries,
+  online,
+  onSent,
+  onOpenSettings,
+}: {
+  weekIdx: number
+  tasks: Task[]
+  settings: PublicSettings | null
+  deliveries: Delivery[]
+  online: boolean
+  onSent: (delivery: Delivery) => void
+  onOpenSettings: () => void
+}) {
   const [tab, setTab] = useState<'preview' | 'source'>('preview')
   const [copied, setCopied] = useState(false)
+  const [sending, setSending] = useState<'webhook' | 'outbox' | null>(null)
+  const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null)
+
   const md = useMemo(() => reportMarkdown(weekIdx, tasks), [weekIdx, tasks])
   const stats = weekStats(weekIdx, tasks)
   const riskCount = risks(weekIdx, tasks).length
@@ -41,6 +52,27 @@ export function Report({ weekIdx, tasks }: { weekIdx: number; tasks: Task[] }) {
     URL.revokeObjectURL(url)
   }
 
+  const send = async (dryRun: boolean) => {
+    setSending(dryRun ? 'outbox' : 'webhook')
+    setResult(null)
+    try {
+      const response = await api.send({ week: weekIdx, dryRun, triggeredBy: dryRun ? 'test' : 'manual' })
+      setResult({ ok: response.ok, text: response.detail })
+      onSent(response.delivery)
+    } catch (error) {
+      setResult({ ok: false, text: error instanceof Error ? error.message : '推送失败' })
+    } finally {
+      setSending(null)
+    }
+  }
+
+  const schedule = settings?.schedule
+  const scheduleText = !schedule
+    ? '—'
+    : schedule.enabled
+      ? `每${WEEKDAYS[schedule.weekday]} ${`${schedule.hour}`.padStart(2, '0')}:${`${schedule.minute}`.padStart(2, '0')}`
+      : '未开启'
+
   return (
     <div className="grid grid-cols-1 gap-4 px-8 py-7 xl:grid-cols-[336px_1fr]">
       <div className="space-y-4 xl:sticky xl:top-[90px] xl:self-start">
@@ -61,34 +93,88 @@ export function Report({ weekIdx, tasks }: { weekIdx: number; tasks: Task[] }) {
         </section>
 
         <section className="card p-5">
-          <div className="eyebrow">周报结构</div>
-          <div className="mt-3 space-y-2.5">
-            {SECTIONS.map((s) => (
-              <div key={s.title} className="flex items-start gap-2.5">
-                <span className="mt-[1px] grid h-4 w-4 shrink-0 place-items-center rounded-full bg-mint/12">
-                  <Check className="h-2.5 w-2.5 text-mint" strokeWidth={3.5} />
-                </span>
-                <div className="leading-tight">
-                  <div className="text-[11.5px] text-ink/85">{s.title}</div>
-                  <div className="mt-0.5 text-[10px] text-faint">{s.desc}</div>
-                </div>
-              </div>
-            ))}
+          <div className="flex items-center justify-between">
+            <span className="eyebrow">推送到群</span>
+            <span className="flex items-center gap-1.5 font-mono text-[9.5px] text-faint">
+              <span
+                className={cn('h-1 w-1 rounded-full', online ? 'bg-mint' : 'bg-rose')}
+              />
+              {online ? (settings?.channel === 'generic' ? '通用 Webhook' : '飞书机器人') : '后端未连接'}
+            </span>
           </div>
+
+          <button
+            onClick={() => send(false)}
+            disabled={!online || sending !== null}
+            className="focus-ring mt-3 flex h-9 w-full items-center justify-center gap-1.5 rounded-full bg-copper text-[12.5px] font-medium text-[#1a0c06] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {sending === 'webhook' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
+            发送到飞书
+          </button>
+          <button
+            onClick={() => send(true)}
+            disabled={!online || sending !== null}
+            className="focus-ring mt-2 flex h-9 w-full items-center justify-center gap-1.5 rounded-full border border-line text-[12.5px] text-muted transition-colors hover:text-ink disabled:cursor-not-allowed disabled:opacity-40"
+          >
+            {sending === 'outbox' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <FileText className="h-3.5 w-3.5" />}
+            试运行（落盘不发送）
+          </button>
+
+          {result && (
+            <div
+              className={cn(
+                'mt-2.5 rounded-[9px] border px-2.5 py-2 text-[10.5px] leading-relaxed',
+                result.ok
+                  ? 'border-mint/25 bg-mint/[0.07] text-mint/85'
+                  : 'border-rose/25 bg-rose/[0.07] text-rose/85',
+              )}
+            >
+              {result.text}
+            </div>
+          )}
+
+          <div className="mt-3.5 flex items-center justify-between border-t border-line/60 pt-3">
+            <div className="text-[11px] text-faint">
+              定时推送 · <span className="text-muted">{scheduleText}</span>
+            </div>
+            <button
+              onClick={onOpenSettings}
+              className="focus-ring flex items-center gap-1 rounded-full px-2 py-1 text-[11px] text-muted transition-colors hover:bg-white/[0.05] hover:text-ink"
+            >
+              <Settings2 className="h-3 w-3" />
+              设置
+            </button>
+          </div>
+
+          {deliveries.length > 0 && (
+            <div className="mt-3 space-y-1 border-t border-line/60 pt-2.5">
+              <div className="eyebrow !text-[8.5px]">最近发送</div>
+              {deliveries.slice(0, 3).map((d) => (
+                <div key={d.id} className="flex items-center gap-2 py-[3px] text-[10.5px]">
+                  <span className={cn('h-1 w-1 shrink-0 rounded-full', d.ok ? 'bg-mint' : 'bg-rose')} />
+                  <span className="font-mono text-faint">{fmtTime(d.at)}</span>
+                  <span className="truncate text-muted">
+                    {d.triggeredBy === 'schedule' ? '定时' : d.triggeredBy === 'test' ? '测试' : '手动'}
+                    {d.mode === 'outbox' ? ' · 落盘' : ''}
+                  </span>
+                </div>
+              ))}
+            </div>
+          )}
         </section>
 
         <section className="card p-5">
           <div className="eyebrow">导出</div>
           <button
             onClick={copy}
-            className="focus-ring mt-3 flex h-9 w-full items-center justify-center gap-1.5 rounded-full bg-copper text-[12.5px] font-medium text-[#1a0c06] transition-all hover:brightness-110"
+            className="focus-ring mt-3 flex h-9 w-full items-center justify-center gap-1.5 rounded-full border border-line text-[12.5px] text-muted transition-colors hover:text-ink"
           >
-            {copied ? <Check className="h-3.5 w-3.5" strokeWidth={3} /> : <Copy className="h-3.5 w-3.5" />}
+            {copied ? <Check className="h-3.5 w-3.5 text-mint" strokeWidth={3} /> : <Copy className="h-3.5 w-3.5" />}
             {copied ? '已复制到剪贴板' : '复制 Markdown'}
           </button>
           <button
             onClick={download}
-            className="focus-ring mt-2 flex h-9 w-full items-center justify-center gap-1.5 rounded-full border border-line text-[12.5px] text-muted transition-colors hover:border-line hover:text-ink"
+            className="focus-ring mt-2 flex h-9 w-full items-center justify-center gap-1.5 rounded-full border border-line text-[12.5px] text-muted transition-colors hover:text-ink"
           >
             <Download className="h-3.5 w-3.5" />
             下载 .md 文件
@@ -134,6 +220,14 @@ export function Report({ weekIdx, tasks }: { weekIdx: number; tasks: Task[] }) {
   )
 }
 
+function fmtTime(iso: string) {
+  try {
+    return new Date(iso).toLocaleTimeString('zh-CN', { hour12: false, hour: '2-digit', minute: '2-digit' })
+  } catch {
+    return '--:--'
+  }
+}
+
 function Snap({
   label,
   value,
@@ -176,9 +270,7 @@ function MarkdownPreview({ md }: { md: string }) {
   return (
     <div>
       {lines.map((line, i) => {
-        if (!line.trim()) {
-          return <div key={i} className="h-1.5" />
-        }
+        if (!line.trim()) return <div key={i} className="h-1.5" />
         if (line.startsWith('# ')) {
           return (
             <h1 key={i} className="text-[23px] font-medium tracking-[-0.025em] text-ink">

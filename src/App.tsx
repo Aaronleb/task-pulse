@@ -1,15 +1,17 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
 import { FileText } from 'lucide-react'
 import { Sidebar, type ViewKey } from './components/Sidebar'
 import { Topbar } from './components/Topbar'
 import { TaskDrawer } from './components/TaskDrawer'
+import { SettingsModal } from './components/SettingsModal'
 import { Overview } from './views/Overview'
 import { Report } from './views/Report'
 import { Board } from './views/Board'
 import { CURRENT_WEEK, seedTasks, weekByIndex, weeks } from './data/mock'
 import { isOpenAt, weekStats } from './data/derive'
 import type { Status, Task } from './data/types'
+import { api, type Delivery, type PublicSettings } from './lib/api'
 import { cn } from './lib/utils'
 
 const STORAGE_KEY = 'task-pulse.tasks.v1'
@@ -23,32 +25,61 @@ const TITLES: Record<ViewKey, string> = {
 export function App() {
   const [view, setView] = useState<ViewKey>('overview')
   const [weekIdx, setWeekIdx] = useState(CURRENT_WEEK)
-  const [tasks, setTasks] = useState<Task[]>(() => {
-    try {
-      const raw = localStorage.getItem(STORAGE_KEY)
-      if (raw) {
-        const parsed = JSON.parse(raw)
-        if (Array.isArray(parsed) && parsed.length) return parsed as Task[]
-      }
-    } catch {
-      /* ignore */
-    }
-    return seedTasks
-  })
+  const [tasks, setTasks] = useState<Task[]>(() => readLocalTasks() ?? seedTasks)
   const [selectedId, setSelectedId] = useState<string | null>(null)
   const [query, setQuery] = useState('')
+  const [online, setOnline] = useState(false)
+  const [settings, setSettings] = useState<PublicSettings | null>(null)
+  const [deliveries, setDeliveries] = useState<Delivery[]>([])
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const lastSaved = useRef('')
 
+  /* 启动时同步服务端状态；失败则退化为本地演示模式 */
   useEffect(() => {
+    let cancelled = false
+    api
+      .state()
+      .then((state) => {
+        if (cancelled) return
+        lastSaved.current = JSON.stringify(state.tasks)
+        setTasks(state.tasks)
+        setSettings(state.settings)
+        setDeliveries(state.deliveries)
+        setOnline(true)
+      })
+      .catch(() => {
+        if (!cancelled) setOnline(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
+
+  /* 在线模式：任务变更防抖写回服务端；离线模式：写 localStorage */
+  useEffect(() => {
+    if (online) {
+      const json = JSON.stringify(tasks)
+      if (json === lastSaved.current) return
+      const timer = window.setTimeout(() => {
+        lastSaved.current = json
+        api.saveTasks(tasks).catch(() => setOnline(false))
+      }, 450)
+      return () => window.clearTimeout(timer)
+    }
     try {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(tasks))
     } catch {
       /* ignore */
     }
-  }, [tasks])
+    return undefined
+  }, [tasks, online])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') setSelectedId(null)
+      if (e.key === 'Escape') {
+        setSelectedId(null)
+        setSettingsOpen(false)
+      }
       if (e.key.toLowerCase() === 'k' && (e.metaKey || e.ctrlKey)) {
         e.preventDefault()
         document.getElementById('task-search')?.focus()
@@ -80,20 +111,44 @@ export function App() {
   const changeProgress = (id: string, value: number) =>
     setTasks((list) => list.map((t) => (t.id === id ? { ...t, progress: value } : t)))
 
+  const saveSettings = useCallback(
+    async (payload: { channel: 'feishu' | 'generic'; webhookUrl?: string; schedule: PublicSettings['schedule'] }) => {
+      const next = await api.saveSettings(payload)
+      setSettings(next)
+    },
+    [],
+  )
+
+  const testSend = useCallback(async () => {
+    const response = await api.send({ week: CURRENT_WEEK, triggeredBy: 'test' })
+    setDeliveries((list) => [response.delivery, ...list].slice(0, 30))
+    return response.detail
+  }, [])
+
+  const onSent = useCallback((delivery: Delivery) => {
+    setDeliveries((list) => [delivery, ...list.filter((d) => d.id !== delivery.id)].slice(0, 30))
+  }, [])
+
   const openCount = tasks.filter((t) => isOpenAt(t, CURRENT_WEEK)).length
 
   const subtitle =
     view === 'overview'
       ? `${week.range} · 6 名成员 · 3 个项目在跑`
       : view === 'report'
-        ? `自动汇总 · ${week.range} · 复制后可直接发群`
+        ? `自动汇总 · ${week.range} · 当前周可直接推送到群`
         : `${openCount} 个任务在流转 · 拖动卡片可改状态`
 
   return (
     <div className="grain relative flex min-h-screen">
       <div className="ambient" />
 
-      <Sidebar view={view} onChange={setView} stats={stats} />
+      <Sidebar
+        view={view}
+        onChange={setView}
+        stats={stats}
+        online={online}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
 
       <main className="relative z-10 flex min-w-0 flex-1 flex-col">
         <Topbar
@@ -144,7 +199,17 @@ export function App() {
               transition={{ duration: 0.22, ease: [0.22, 1, 0.36, 1] }}
             >
               {view === 'overview' && <Overview weekIdx={weekIdx} tasks={tasks} onSelect={setSelectedId} />}
-              {view === 'report' && <Report weekIdx={weekIdx} tasks={tasks} />}
+              {view === 'report' && (
+                <Report
+                  weekIdx={weekIdx}
+                  tasks={tasks}
+                  settings={settings}
+                  deliveries={deliveries}
+                  online={online}
+                  onSent={onSent}
+                  onOpenSettings={() => setSettingsOpen(true)}
+                />
+              )}
               {view === 'board' && (
                 <Board
                   weekIdx={weekIdx}
@@ -160,7 +225,9 @@ export function App() {
 
         <footer className="mt-auto flex items-center justify-between px-8 py-5 font-mono text-[9.5px] tracking-wide text-faint/60">
           <span>TASK PULSE · WEEKLY SIGNAL</span>
-          <span>数据同步 · 2026.12.04 17:46 · 本地演示数据</span>
+          <span>
+            {online ? '已连接服务端 · 数据实时同步' : '本地模式 · 数据仅存于浏览器'}
+          </span>
         </footer>
       </main>
 
@@ -171,6 +238,27 @@ export function App() {
         onProgress={changeProgress}
         readOnly={readOnly}
       />
+
+      {settingsOpen && (
+        <SettingsModal
+          open={settingsOpen}
+          onClose={() => setSettingsOpen(false)}
+          settings={settings}
+          onSave={saveSettings}
+          onTest={testSend}
+        />
+      )}
     </div>
   )
+}
+
+function readLocalTasks(): Task[] | null {
+  try {
+    const raw = localStorage.getItem(STORAGE_KEY)
+    if (!raw) return null
+    const parsed = JSON.parse(raw)
+    return Array.isArray(parsed) && parsed.length ? (parsed as Task[]) : null
+  } catch {
+    return null
+  }
 }
