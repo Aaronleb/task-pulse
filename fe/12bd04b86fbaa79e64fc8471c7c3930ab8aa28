@@ -1,0 +1,32 @@
+README.md
+  h_6d5d227c7546e9 12-13,28,57-76,136-138,161-163
+docs/data-profile.md
+  h_6d5d227c7546e9 4
+package.json
+  h_6d5d227c7546e9 13-14
+scripts/import-issues.ts
+  h_6d5d227c7546e9 1-140
+server/index.ts
+  h_6d5d227c7546e9 9,96-112,121-135,142-146,158-162,172,175,181,248,250-251
+server/sources.ts
+  h_6d5d227c7546e9 1-109
+src/App.tsx
+  h_6d5d227c7546e9 15,37,40-41,84-85,89-90,92,100-110,112-114,180-181,252-253,259-267
+src/lib/api.ts
+  h_6d5d227c7546e9 55-95,127,132-136
+src/views/Issues.tsx
+  h_6d5d227c7546e9 1-2,4-5,58-60,66-68,74-75,79,96-111,119,121-123,137-165,346-350,354,400,412-566,571-576,602
+src/views/Report.tsx
+  h_6d5d227c7546e9 15,25,79-84
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "fe12bd04b86fbaa79e64fc8471c7c3930ab8aa28",
+  "prompts": {},
+  "humans": {
+    "h_6d5d227c7546e9": {
+      "author": "ext.lierbao1 <ext.lierbao1@jd.com>"
+    }
+  }
+}
