@@ -1,0 +1,32 @@
+README.md
+  h_6d5d227c7546e9 8,10,26,55-79,114,116,137
+server/feishu.ts
+  h_6d5d227c7546e9 3,9,52-62
+server/index.ts
+  h_6d5d227c7546e9 8,95-104,110,140,143-144,205-216
+server/issues.ts
+  h_6d5d227c7546e9 1-139
+src/App.tsx
+  h_6d5d227c7546e9 11,15,24,37-39,82-101,164-168,207,238,243-245
+src/components/Sidebar.tsx
+  h_6d5d227c7546e9 2,7,13
+src/data/derive.ts
+  h_6d5d227c7546e9 149-159,209-216
+src/lib/api.ts
+  h_6d5d227c7546e9 35-66,91
+src/views/Issues.tsx
+  h_6d5d227c7546e9 1-389
+src/views/Report.tsx
+  h_6d5d227c7546e9 5,14,23,32-48
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "444821f470e88dd3b65a5982036a17dd506cce19",
+  "prompts": {},
+  "humans": {
+    "h_6d5d227c7546e9": {
+      "author": "ext.lierbao1 <ext.lierbao1@jd.com>"
+    }
+  }
+}
