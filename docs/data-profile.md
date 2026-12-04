@@ -1,6 +1,7 @@
 # 问题看板数据画像
 
 > 抓取时间：2026-12-04 19:36　|　来源：`http://47.120.1.217:18899/api/issues`
+> 已整份导入本地：`data/sources/issue_board.json`（212 问题 / 576 评论 / 149 附件）与 `data/sources/issue_board_18898.json`（19 / 9 / 25）
 > 样本：212 条问题单（库 `issue_board`，MySQL）
 > 另有一份克隆库 `issue_board_18898`（19 条，全是 bug，2026-11-28 起，测试用）
 

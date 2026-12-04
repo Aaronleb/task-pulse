@@ -6,6 +6,7 @@ import { reportMarkdown } from '../src/data/derive'
 import { CURRENT_WEEK } from '../src/data/mock'
 import { buildFeishuCard, buildGenericPayload } from './feishu'
 import { fetchIssues, summarize, weekIssueLine } from './issues'
+import { issueDetail, issuesOf, listSources, loadSource } from './sources'
 import {
   addDelivery,
   getDeliveries,
@@ -92,7 +93,23 @@ function clampInt(value: unknown, min: number, max: number, fallback: number) {
 
 /* ── 周报生成与推送 ──────────────────────────────────── */
 
-app.get('/api/issues', async (_req, res) => {
+app.get('/api/projects', (_req, res) => {
+  res.json({ sources: listSources() })
+})
+
+app.get('/api/issues', async (req, res) => {
+  const key = typeof req.query.source === 'string' ? req.query.source : listSources()[0]?.key
+
+  if (key) {
+    const source = loadSource(key)
+    if (source) {
+      const issues = issuesOf(source)
+      res.json({ issues, summary: { ...summarize(issues), source: source.meta.remote, label: source.meta.label } })
+      return
+    }
+  }
+
+  // 没有本地快照时退回线上只读
   try {
     const issues = await fetchIssues()
     res.json({ issues, summary: summarize(issues) })
@@ -101,13 +118,32 @@ app.get('/api/issues', async (_req, res) => {
   }
 })
 
+app.get('/api/issues/:seq', (req, res) => {
+  const key = typeof req.query.source === 'string' ? req.query.source : listSources()[0]?.key
+  const source = key ? loadSource(key) : null
+  if (!source) {
+    res.status(404).json({ error: '没有本地数据源，先跑 pnpm import:issues' })
+    return
+  }
+  const detail = issueDetail(source, Number(req.params.seq))
+  if (!detail) {
+    res.status(404).json({ error: '问题不存在' })
+    return
+  }
+  res.json(detail)
+})
+
 app.post('/api/report/preview', async (req, res) => {
   const week = Number(req.body?.week ?? CURRENT_WEEK)
   const tasks = getTasks()
   const settings = getSettings()
   res.json({
     week,
-    markdown: reportMarkdown(week, tasks, await issueDigest(week)),
+    markdown: reportMarkdown(
+      week,
+      tasks,
+      await issueDigest(week, typeof req.body?.source === 'string' ? req.body.source : undefined),
+    ),
     card: buildFeishuCard(week, tasks),
     channel: settings.channel,
   })
@@ -119,7 +155,11 @@ app.post('/api/report/send', async (req, res) => {
   const triggeredBy: 'manual' | 'schedule' | 'test' = req.body?.triggeredBy ?? 'manual'
 
   try {
-    const result = await sendReport(week, { dryRun, triggeredBy })
+    const result = await sendReport(week, {
+      dryRun,
+      triggeredBy,
+      source: typeof req.body?.source === 'string' ? req.body.source : undefined,
+    })
     res.status(result.ok ? 200 : 502).json(result)
   } catch (error) {
     res.status(500).json({ ok: false, detail: error instanceof Error ? error.message : '发送失败' })
@@ -129,15 +169,16 @@ app.post('/api/report/send', async (req, res) => {
 interface SendOptions {
   dryRun: boolean
   triggeredBy: 'manual' | 'schedule' | 'test'
+  source?: string
 }
 
-async function sendReport(week: number, { dryRun, triggeredBy }: SendOptions) {
+async function sendReport(week: number, { dryRun, triggeredBy, source }: SendOptions) {
   const settings = getSettings()
   const tasks = getTasks()
   const stamp = new Date().toISOString()
   const fileName = `week-${week}-${stamp.replace(/[:.]/g, '-')}`
 
-  const digest = await issueDigest(week)
+  const digest = await issueDigest(week, source)
   const payload =
     settings.channel === 'feishu'
       ? buildFeishuCard(week, tasks, digest)
@@ -204,9 +245,10 @@ async function sendReport(week: number, { dryRun, triggeredBy }: SendOptions) {
 
 /* ── 问题看板（只读） ───────────────────────────────── */
 
-async function issueDigest(week: number) {
+async function issueDigest(week: number, key?: string) {
   try {
-    const issues = await fetchIssues()
+    const local = key ? loadSource(key) : loadSource(listSources()[0]?.key ?? '')
+    const issues = local ? issuesOf(local) : await fetchIssues()
     return weekIssueLine(summarize(issues), week)
   } catch (error) {
     console.warn('[issues] 取数失败，周报将跳过线上问题段落：', error instanceof Error ? error.message : error)

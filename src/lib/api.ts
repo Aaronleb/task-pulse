@@ -52,6 +52,47 @@ export interface IssueWeek {
   touched: number
 }
 
+export interface SourceMeta {
+  key: string
+  label: string
+  database: string
+  remote: string
+  importedAt: string
+  counts: { issues: number; comments: number; attachments: number }
+}
+
+export interface IssueComment {
+  id: number
+  issue_id: number
+  author: string | null
+  content: string | null
+  created_at: string
+}
+
+export interface IssueAttachment {
+  id: number
+  issue_id: number
+  filename: string | null
+  filepath: string | null
+  created_at: string
+}
+
+export interface IssueDetail {
+  id: number
+  seq: number
+  title: string
+  status: string
+  priority: string
+  itype: string
+  description: string | null
+  solution: string | null
+  created_at: string
+  updated_at: string
+  comments: IssueComment[]
+  attachments: IssueAttachment[]
+  remote: string
+}
+
 export interface IssueSummary {
   source: string
   fetchedAt: string
@@ -83,12 +124,16 @@ export const api = {
   saveTasks: (tasks: Task[]) => request<{ ok: boolean }>('/tasks', { method: 'PUT', body: JSON.stringify({ tasks }) }),
   saveSettings: (payload: { channel: string; webhookUrl?: string; schedule: Schedule }) =>
     request<PublicSettings>('/settings', { method: 'PUT', body: JSON.stringify(payload) }),
-  send: (payload: { week: number; dryRun?: boolean; triggeredBy?: 'manual' | 'schedule' | 'test' }) =>
+  send: (payload: { week: number; source?: string; dryRun?: boolean; triggeredBy?: 'manual' | 'schedule' | 'test' }) =>
     request<{ ok: boolean; mode: 'webhook' | 'outbox'; detail: string; delivery: Delivery }>('/report/send', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  issues: () => request<{ issues: Issue[]; summary: IssueSummary }>('/issues'),
+  projects: () => request<{ sources: SourceMeta[] }>('/projects'),
+  issues: (source?: string) =>
+    request<{ issues: Issue[]; summary: IssueSummary }>(`/issues${source ? `?source=${encodeURIComponent(source)}` : ''}`),
+  issueDetail: (seq: number, source?: string) =>
+    request<IssueDetail>(`/issues/${seq}${source ? `?source=${encodeURIComponent(source)}` : ''}`),
   preview: (week: number) =>
     request<{ week: number; markdown: string; card: unknown; channel: string }>('/report/preview', {
       method: 'POST',

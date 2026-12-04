@@ -12,7 +12,7 @@ import { Issues } from './views/Issues'
 import { CURRENT_WEEK, seedTasks, weekByIndex, weeks } from './data/mock'
 import { isOpenAt, weekStats } from './data/derive'
 import type { Status, Task } from './data/types'
-import { api, type Delivery, type Issue, type IssueSummary, type PublicSettings } from './lib/api'
+import { api, type Delivery, type Issue, type IssueSummary, type PublicSettings, type SourceMeta } from './lib/api'
 import { cn } from './lib/utils'
 
 const STORAGE_KEY = 'task-pulse.tasks.v1'
@@ -34,9 +34,11 @@ export function App() {
   const [settings, setSettings] = useState<PublicSettings | null>(null)
   const [deliveries, setDeliveries] = useState<Delivery[]>([])
   const [settingsOpen, setSettingsOpen] = useState(false)
-  const [issueData, setIssueData] = useState<{ issues: Issue[]; summary: IssueSummary } | null>(null)
+  const [issueData, setIssueData] = useState<{ key: string; issues: Issue[]; summary: IssueSummary } | null>(null)
   const [issueLoading, setIssueLoading] = useState(false)
   const [issueError, setIssueError] = useState<string | null>(null)
+  const [sources, setSources] = useState<SourceMeta[]>([])
+  const [sourceKey, setSourceKey] = useState('')
   const lastSaved = useRef('')
 
   /* 启动时同步服务端状态；失败则退化为本地演示模式 */
@@ -79,14 +81,15 @@ export function App() {
     return undefined
   }, [tasks, online])
 
-  /* 问题看板：只读，进入「问题」或「周报」时按需拉取 */
-  const loadIssues = useCallback(async () => {
+  /* 本地导入的问题数据源：进入「问题」或「周报」时按需读取 */
+  const loadIssues = useCallback(async (key: string) => {
     setIssueLoading(true)
     setIssueError(null)
     try {
-      setIssueData(await api.issues())
+      const data = await api.issues(key)
+      setIssueData({ key, ...data })
     } catch (error) {
-      setIssueError(error instanceof Error ? error.message : '问题看板不可用')
+      setIssueError(error instanceof Error ? error.message : '问题数据不可用')
     } finally {
       setIssueLoading(false)
     }
@@ -94,10 +97,21 @@ export function App() {
 
   useEffect(() => {
     if (!online) return
+    api
+      .projects()
+      .then((result) => {
+        setSources(result.sources)
+        setSourceKey((current) => current || result.sources[0]?.key || '')
+      })
+      .catch(() => setIssueError('读取数据源失败'))
+  }, [online])
+
+  useEffect(() => {
+    if (!online || !sourceKey) return
     if (view !== 'issues' && view !== 'report') return
-    if (issueData || issueLoading) return
-    void loadIssues()
-  }, [online, view, issueData, issueLoading, loadIssues])
+    if (issueData?.key === sourceKey) return
+    void loadIssues(sourceKey)
+  }, [online, view, sourceKey, issueData, loadIssues])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -163,8 +177,8 @@ export function App() {
         ? `自动汇总 · ${week.range} · 当前周可直接推送到群`
         : view === 'issues'
           ? issueData
-            ? `${issueData.summary.total} 条问题 · ${issueData.summary.open} 条未关闭 · 只读同步`
-            : '只读同步自问题看板'
+            ? `${issueData.summary.total} 条问题 · ${issueData.summary.open} 条未关闭 · 本地快照`
+            : '读取本地导入的问题数据'
           : `${openCount} 个任务在流转 · 拖动卡片可改状态`
 
   return (
@@ -235,13 +249,22 @@ export function App() {
                   settings={settings}
                   deliveries={deliveries}
                   online={online}
-                  issueSummary={issueData?.summary ?? null}
+                  issueSummary={issueData?.key === sourceKey ? issueData.summary : null}
+                  sourceKey={sourceKey}
                   onSent={onSent}
                   onOpenSettings={() => setSettingsOpen(true)}
                 />
               )}
               {view === 'issues' && (
-                <Issues data={issueData} loading={issueLoading} error={issueError} onRefresh={loadIssues} />
+                <Issues
+                  data={issueData?.key === sourceKey ? issueData : null}
+                  loading={issueLoading}
+                  error={issueError}
+                  sources={sources}
+                  sourceKey={sourceKey}
+                  onSourceChange={setSourceKey}
+                  onRefresh={() => loadIssues(sourceKey)}
+                />
               )}
               {view === 'board' && (
                 <Board

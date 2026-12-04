@@ -12,6 +12,7 @@ export function Report({
   deliveries,
   online,
   issueSummary,
+  sourceKey,
   onSent,
   onOpenSettings,
 }: {
@@ -21,6 +22,7 @@ export function Report({
   deliveries: Delivery[]
   online: boolean
   issueSummary: IssueSummary | null
+  sourceKey: string
   onSent: (delivery: Delivery) => void
   onOpenSettings: () => void
 }) {
@@ -74,7 +76,12 @@ export function Report({
     setSending(dryRun ? 'outbox' : 'webhook')
     setResult(null)
     try {
-      const response = await api.send({ week: weekIdx, dryRun, triggeredBy: dryRun ? 'test' : 'manual' })
+      const response = await api.send({
+        week: weekIdx,
+        source: sourceKey,
+        dryRun,
+        triggeredBy: dryRun ? 'test' : 'manual',
+      })
       setResult({ ok: response.ok, text: response.detail })
       onSent(response.delivery)
     } catch (error) {
