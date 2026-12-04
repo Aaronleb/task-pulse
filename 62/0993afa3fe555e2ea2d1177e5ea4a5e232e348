@@ -1,0 +1,28 @@
+README.md
+  h_6d5d227c7546e9 27,163-165
+src/App.tsx
+  h_6d5d227c7546e9 23,111,182,274-278
+src/components/IssueDrawer.tsx
+  h_6d5d227c7546e9 1-164
+src/components/SourceTabs.tsx
+  h_6d5d227c7546e9 1-37
+src/components/Topbar.tsx
+  h_6d5d227c7546e9 43
+src/lib/issue-meta.ts
+  h_6d5d227c7546e9 1-58
+src/views/Board.tsx
+  h_6d5d227c7546e9 1-2,7-8,10-11,14-15,20-24,31-35,39,43-44,46,48-64,72,77-81,86-126,128,133,137-200,202-226,228-269
+src/views/Issues.tsx
+  h_6d5d227c7546e9 7-9,105
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "620993afa3fe555e2ea2d1177e5ea4a5e232e348",
+  "prompts": {},
+  "humans": {
+    "h_6d5d227c7546e9": {
+      "author": "ext.lierbao1 <ext.lierbao1@jd.com>"
+    }
+  }
+}
