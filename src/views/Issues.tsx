@@ -4,42 +4,9 @@ import { Bar, CartesianGrid, ComposedChart, Line, ResponsiveContainer, Tooltip, 
 import { ExternalLink, Loader2, MessageSquare, RefreshCw, Search, X } from 'lucide-react'
 import { api, type Issue, type IssueDetail, type IssueSummary, type SourceMeta } from '../lib/api'
 import { cn } from '../lib/utils'
-
-const STATUS_LABEL: Record<string, string> = {
-  todo: '待处理',
-  doing: '处理中',
-  done: '开发完成',
-  tested: '测试通过',
-  torelease: '待发布',
-  regressed: '已回归',
-  closed: '已关闭',
-  suspended: '已挂起',
-}
-
-const STATUS_COLOR: Record<string, string> = {
-  todo: '#9a9288',
-  doing: '#ff9a6c',
-  done: '#86a9d6',
-  tested: '#b7a4e8',
-  torelease: '#e9d3ae',
-  regressed: '#ff5e78',
-  closed: '#5f7a6a',
-  suspended: '#6b6459',
-}
-
-const TYPE_LABEL: Record<string, string> = {
-  feature: '新功能',
-  bug: '缺陷',
-  test: '测试',
-  optimize: '优化',
-}
-
-const TYPE_COLOR: Record<string, string> = {
-  feature: '#86a9d6',
-  bug: '#ff5e78',
-  test: '#e9d3ae',
-  optimize: '#62d3a0',
-}
+import { STATUS_COLOR, STATUS_LABEL, TYPE_COLOR, TYPE_LABEL, stamp } from '../lib/issue-meta'
+import { IssueDrawer } from '../components/IssueDrawer'
+import { SourceTabs } from '../components/SourceTabs'
 
 type Filter = 'all' | 'open' | 'torelease' | 'regressed' | 'closed'
 
@@ -135,21 +102,7 @@ export function Issues({
   return (
     <div className="space-y-4 px-8 py-7">
       <div className="flex flex-wrap items-center gap-2">
-        <div className="flex items-center gap-1 rounded-full border border-line/80 bg-white/[0.022] p-0.5">
-          {sources.map((item) => (
-            <button
-              key={item.key}
-              onClick={() => onSourceChange(item.key)}
-              className={cn(
-                'focus-ring flex items-center gap-1.5 rounded-full px-3 py-1 text-[11.5px] transition-colors',
-                sourceKey === item.key ? 'bg-white/[0.07] text-ink' : 'text-faint hover:text-muted',
-              )}
-            >
-              {item.label}
-              <span className="font-mono text-[9.5px] text-faint">{item.counts.issues}</span>
-            </button>
-          ))}
-        </div>
+        <SourceTabs sources={sources} value={sourceKey} onChange={onSourceChange} />
         <span className="flex items-center gap-1.5 font-mono text-[9.5px] text-faint/70">
           <span className="h-1 w-1 rounded-full bg-mint" />
           本地快照 · {source ? stamp(source.importedAt) : '—'}
@@ -413,165 +366,6 @@ export function Issues({
       <IssueDrawer detail={detail} loading={detailLoading} onClose={() => setDetail(null)} />
     </div>
   )
-}
-
-function IssueDrawer({
-  detail,
-  loading,
-  onClose,
-}: {
-  detail: IssueDetail | null
-  loading: boolean
-  onClose: () => void
-}) {
-  const open = Boolean(detail) || loading
-
-  useEffect(() => {
-    if (!open) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key === 'Escape') onClose()
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [open, onClose])
-
-  return (
-    <AnimatePresence>
-      {open && (
-        <>
-          <motion.div
-            className="fixed inset-0 z-50 bg-black/55 backdrop-blur-[2px]"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            transition={{ duration: 0.2 }}
-            onClick={onClose}
-          />
-          <motion.aside
-            className="fixed right-0 top-0 z-50 flex h-full w-full max-w-[460px] flex-col border-l border-line bg-[#0e0d0b]"
-            initial={{ x: 460 }}
-            animate={{ x: 0 }}
-            exit={{ x: 460 }}
-            transition={{ type: 'spring', stiffness: 320, damping: 34 }}
-          >
-            <div className="flex items-center justify-between border-b border-line/70 px-6 py-4">
-              <div className="flex items-center gap-2">
-                {detail && (
-                  <>
-                    <span className="font-mono text-[10px] text-faint">#{detail.seq}</span>
-                    <span
-                      className="rounded-[5px] px-1.5 py-[2px] text-[10px]"
-                      style={{ color: STATUS_COLOR[detail.status], background: `${STATUS_COLOR[detail.status]}14` }}
-                    >
-                      {STATUS_LABEL[detail.status]}
-                    </span>
-                    <span className="flex items-center gap-1 text-[10px] text-faint">
-                      <span className="h-1.5 w-1.5 rounded-full" style={{ background: TYPE_COLOR[detail.itype] }} />
-                      {TYPE_LABEL[detail.itype]}
-                    </span>
-                  </>
-                )}
-              </div>
-              <button
-                onClick={onClose}
-                aria-label="关闭"
-                className="focus-ring grid h-7 w-7 place-items-center rounded-full text-faint transition-colors hover:bg-white/[0.06] hover:text-ink"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <div className="flex-1 overflow-y-auto px-6 py-5">
-              {loading || !detail ? (
-                <div className="flex items-center gap-2 text-[12px] text-faint">
-                  <Loader2 className="h-3.5 w-3.5 animate-spin" /> 读取中…
-                </div>
-              ) : (
-                <>
-                  <h2 className="text-[17px] font-medium leading-snug tracking-[-0.015em] text-ink">{detail.title}</h2>
-                  <div className="mt-2 flex gap-4 font-mono text-[10px] text-faint">
-                    <span>创建 {detail.created_at.slice(0, 16)}</span>
-                    <span>更新 {detail.updated_at.slice(0, 16)}</span>
-                  </div>
-
-                  {detail.description && (
-                    <Block title="问题描述" text={detail.description} />
-                  )}
-                  {detail.solution && <Block title="解决方案" text={detail.solution} tone="mint" />}
-
-                  {detail.attachments.length > 0 && (
-                    <div className="mt-5">
-                      <div className="eyebrow mb-2">截图 · {detail.attachments.length}</div>
-                      <div className="grid grid-cols-3 gap-2">
-                        {detail.attachments.map((a) => (
-                          <a
-                            key={a.id}
-                            href={`${detail.remote}/uploads/${a.filepath}`}
-                            target="_blank"
-                            rel="noreferrer"
-                            className="overflow-hidden rounded-[8px] border border-line/70 transition-colors hover:border-copper/40"
-                          >
-                            <img
-                              src={`${detail.remote}/uploads/${a.filepath}`}
-                              alt={a.filename ?? ''}
-                              loading="lazy"
-                              className="h-[74px] w-full object-cover"
-                            />
-                          </a>
-                        ))}
-                      </div>
-                    </div>
-                  )}
-
-                  <div className="mt-5">
-                    <div className="eyebrow mb-2">评论 · {detail.comments.length}</div>
-                    <div className="space-y-2.5">
-                      {detail.comments.map((c) => (
-                        <div key={c.id} className="rounded-[10px] border border-line/60 bg-white/[0.018] p-3">
-                          <div className="flex items-center gap-2">
-                            <span className="text-[11px] text-ink/80">{c.author || '匿名'}</span>
-                            <span className="font-mono text-[9.5px] text-faint">{c.created_at.slice(0, 16)}</span>
-                          </div>
-                          <p className="mt-1.5 whitespace-pre-wrap text-[11.5px] leading-relaxed text-muted">
-                            {c.content}
-                          </p>
-                        </div>
-                      ))}
-                      {!detail.comments.length && <p className="text-[11.5px] text-faint">还没有评论</p>}
-                    </div>
-                  </div>
-                </>
-              )}
-            </div>
-          </motion.aside>
-        </>
-      )}
-    </AnimatePresence>
-  )
-}
-
-function Block({ title, text, tone }: { title: string; text: string; tone?: 'mint' }) {
-  return (
-    <div className="mt-5">
-      <div className="eyebrow mb-2">{title}</div>
-      <div
-        className={cn(
-          'max-h-[260px] overflow-y-auto whitespace-pre-wrap rounded-[10px] border p-3 text-[11.5px] leading-[1.75]',
-          tone === 'mint'
-            ? 'border-mint/20 bg-mint/[0.04] text-muted'
-            : 'border-line/60 bg-white/[0.018] text-muted',
-        )}
-      >
-        {text}
-      </div>
-    </div>
-  )
-}
-
-function stamp(iso: string) {
-  const d = new Date(iso)
-  const pad = (n: number) => String(n).padStart(2, '0')
-  return `${d.getFullYear()}/${pad(d.getMonth() + 1)}/${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`
 }
 
 function Stat({ label, value, hint, tone }: { label: string; value: number; hint: string; tone: string }) {

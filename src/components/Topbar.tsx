@@ -40,7 +40,7 @@ export function Topbar({
               id="task-search"
               value={query}
               onChange={(e) => onQuery(e.target.value)}
-              placeholder="搜索任务 / 负责人"
+              placeholder="搜索标题 / 编号"
               className="w-full bg-transparent text-[12px] text-ink outline-none placeholder:text-faint"
             />
             <kbd className="rounded border border-line/80 px-1 py-[1px] font-mono text-[9px] text-faint">⌘K</kbd>

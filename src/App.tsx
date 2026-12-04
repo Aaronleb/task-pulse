@@ -20,7 +20,7 @@ const STORAGE_KEY = 'task-pulse.tasks.v1'
 const TITLES: Record<ViewKey, string> = {
   overview: '团队总览',
   report: '本周周报',
-  board: '任务看板',
+  board: '工作看板',
   issues: '线上问题',
 }
 
@@ -108,7 +108,7 @@ export function App() {
 
   useEffect(() => {
     if (!online || !sourceKey) return
-    if (view !== 'issues' && view !== 'report') return
+    if (view !== 'issues' && view !== 'report' && view !== 'board') return
     if (issueData?.key === sourceKey) return
     void loadIssues(sourceKey)
   }, [online, view, sourceKey, issueData, loadIssues])
@@ -179,7 +179,7 @@ export function App() {
           ? issueData
             ? `${issueData.summary.total} 条问题 · ${issueData.summary.open} 条未关闭 · 本地快照`
             : '读取本地导入的问题数据'
-          : `${openCount} 个任务在流转 · 拖动卡片可改状态`
+          : `${openCount} 个示例任务 · ${issueData?.summary.open ?? 0} 个未关闭问题`
 
   return (
     <div className="grain relative flex min-h-screen">
@@ -271,6 +271,11 @@ export function App() {
                   weekIdx={weekIdx}
                   tasks={tasks}
                   query={query}
+                  sources={sources}
+                  sourceKey={sourceKey}
+                  issueData={issueData?.key === sourceKey ? issueData : null}
+                  issueLoading={issueLoading}
+                  onSourceChange={setSourceKey}
                   onSelect={setSelectedId}
                   onStatus={changeStatus}
                 />
