@@ -146,7 +146,17 @@ export function boardColumns(index: number, tasks: Task[]) {
   }))
 }
 
-export function reportMarkdown(index: number, tasks: Task[]): string {
+export interface IssueDigest {
+  created: number
+  closed: number
+  touched: number
+  pending: number
+  regressed: number
+  open: number
+  total: number
+}
+
+export function reportMarkdown(index: number, tasks: Task[], issues?: IssueDigest): string {
   const s = weekStats(index, tasks)
   const r = risks(index, tasks)
   const load = teamLoad(index, tasks)
@@ -196,6 +206,14 @@ export function reportMarkdown(index: number, tasks: Task[]): string {
     '',
     '## 六、人力投入',
     ...(loadLines.length ? loadLines : ['- 本周无在办人力']),
+    ...(issues
+      ? [
+          '',
+          '## 七、线上问题',
+          `- 本周新增 ${issues.created} 条，有更新 ${issues.touched} 条`,
+          `- 当前 ${issues.total} 条中仍有 ${issues.open} 条未关闭，待发布 ${issues.pending} 条、已回归 ${issues.regressed} 条`,
+        ]
+      : []),
     '',
     `> 数据来源：Task Pulse · ${pad(s.week.index)}/52 周`,
   ].join('\n')

@@ -1,11 +1,12 @@
 import { weekStats, risks, teamLoad, upcoming, fmtDate, memberById } from '../src/data/derive'
 import type { Task } from '../src/data/types'
+import type { IssueDigest } from '../src/data/derive'
 
 /**
  * 飞书自定义机器人 interactive 卡片（v1 结构，兼容性最好）。
  * 内容全部走 lark_md，长列表做截断，避免卡片超长被客户端折叠。
  */
-export function buildFeishuCard(week: number, tasks: Task[]) {
+export function buildFeishuCard(week: number, tasks: Task[], issues?: IssueDigest) {
   const s = weekStats(week, tasks)
   const risk = risks(week, tasks)
   const allLoad = teamLoad(week, tasks)
@@ -48,6 +49,17 @@ export function buildFeishuCard(week: number, tasks: Task[]) {
     { tag: 'div', text: { tag: 'lark_md', content: `**本周完成**\n${list(doneLines, '本周暂无交付')}` } },
     { tag: 'div', text: { tag: 'lark_md', content: `**风险与阻塞**\n${list(riskLines, '本周没有风险项')}` } },
     { tag: 'div', text: { tag: 'lark_md', content: `**下周计划**\n${list(nextLines, '暂无新增排期')}` } },
+    ...(issues
+      ? [
+          {
+            tag: 'div',
+            text: {
+              tag: 'lark_md',
+              content: `**线上问题**\n本周新增 ${issues.created} · 有更新 ${issues.touched} · 未关闭 ${issues.open}`,
+            },
+          },
+        ]
+      : []),
     {
       tag: 'note',
       elements: [{ tag: 'plain_text', content: `Task Pulse 自动生成 · 第 ${week} 周` }],

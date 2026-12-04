@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Check, Copy, Download, FileText, Loader2, Send, Settings2 } from 'lucide-react'
 import { reportMarkdown, risks, teamLoad, weekStats } from '../data/derive'
 import type { Task } from '../data/types'
-import { api, WEEKDAYS, type Delivery, type PublicSettings } from '../lib/api'
+import { api, WEEKDAYS, type Delivery, type IssueSummary, type PublicSettings } from '../lib/api'
 import { cn } from '../lib/utils'
 
 export function Report({
@@ -11,6 +11,7 @@ export function Report({
   settings,
   deliveries,
   online,
+  issueSummary,
   onSent,
   onOpenSettings,
 }: {
@@ -19,6 +20,7 @@ export function Report({
   settings: PublicSettings | null
   deliveries: Delivery[]
   online: boolean
+  issueSummary: IssueSummary | null
   onSent: (delivery: Delivery) => void
   onOpenSettings: () => void
 }) {
@@ -27,7 +29,23 @@ export function Report({
   const [sending, setSending] = useState<'webhook' | 'outbox' | null>(null)
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null)
 
-  const md = useMemo(() => reportMarkdown(weekIdx, tasks), [weekIdx, tasks])
+  const md = useMemo(() => {
+    const digest = issueSummary
+      ? (() => {
+          const point = issueSummary.weekly.find((w) => w.short === `W${weekIdx}`)
+          return {
+            created: point?.created ?? 0,
+            closed: point?.closed ?? 0,
+            touched: point?.touched ?? 0,
+            pending: issueSummary.byStatus.torelease ?? 0,
+            regressed: issueSummary.byStatus.regressed ?? 0,
+            open: issueSummary.open,
+            total: issueSummary.total,
+          }
+        })()
+      : undefined
+    return reportMarkdown(weekIdx, tasks, digest)
+  }, [weekIdx, tasks, issueSummary])
   const stats = weekStats(weekIdx, tasks)
   const riskCount = risks(weekIdx, tasks).length
   const overload = teamLoad(weekIdx, tasks).filter((l) => l.ratio > 1).length

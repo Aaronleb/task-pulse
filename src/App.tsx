@@ -8,10 +8,11 @@ import { SettingsModal } from './components/SettingsModal'
 import { Overview } from './views/Overview'
 import { Report } from './views/Report'
 import { Board } from './views/Board'
+import { Issues } from './views/Issues'
 import { CURRENT_WEEK, seedTasks, weekByIndex, weeks } from './data/mock'
 import { isOpenAt, weekStats } from './data/derive'
 import type { Status, Task } from './data/types'
-import { api, type Delivery, type PublicSettings } from './lib/api'
+import { api, type Delivery, type Issue, type IssueSummary, type PublicSettings } from './lib/api'
 import { cn } from './lib/utils'
 
 const STORAGE_KEY = 'task-pulse.tasks.v1'
@@ -20,6 +21,7 @@ const TITLES: Record<ViewKey, string> = {
   overview: '团队总览',
   report: '本周周报',
   board: '任务看板',
+  issues: '线上问题',
 }
 
 export function App() {
@@ -32,6 +34,9 @@ export function App() {
   const [settings, setSettings] = useState<PublicSettings | null>(null)
   const [deliveries, setDeliveries] = useState<Delivery[]>([])
   const [settingsOpen, setSettingsOpen] = useState(false)
+  const [issueData, setIssueData] = useState<{ issues: Issue[]; summary: IssueSummary } | null>(null)
+  const [issueLoading, setIssueLoading] = useState(false)
+  const [issueError, setIssueError] = useState<string | null>(null)
   const lastSaved = useRef('')
 
   /* 启动时同步服务端状态；失败则退化为本地演示模式 */
@@ -73,6 +78,26 @@ export function App() {
     }
     return undefined
   }, [tasks, online])
+
+  /* 问题看板：只读，进入「问题」或「周报」时按需拉取 */
+  const loadIssues = useCallback(async () => {
+    setIssueLoading(true)
+    setIssueError(null)
+    try {
+      setIssueData(await api.issues())
+    } catch (error) {
+      setIssueError(error instanceof Error ? error.message : '问题看板不可用')
+    } finally {
+      setIssueLoading(false)
+    }
+  }, [])
+
+  useEffect(() => {
+    if (!online) return
+    if (view !== 'issues' && view !== 'report') return
+    if (issueData || issueLoading) return
+    void loadIssues()
+  }, [online, view, issueData, issueLoading, loadIssues])
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -136,7 +161,11 @@ export function App() {
       ? `${week.range} · 6 名成员 · 3 个项目在跑`
       : view === 'report'
         ? `自动汇总 · ${week.range} · 当前周可直接推送到群`
-        : `${openCount} 个任务在流转 · 拖动卡片可改状态`
+        : view === 'issues'
+          ? issueData
+            ? `${issueData.summary.total} 条问题 · ${issueData.summary.open} 条未关闭 · 只读同步`
+            : '只读同步自问题看板'
+          : `${openCount} 个任务在流转 · 拖动卡片可改状态`
 
   return (
     <div className="grain relative flex min-h-screen">
@@ -175,7 +204,7 @@ export function App() {
         />
 
         <div className="flex gap-1 border-b border-line/50 px-4 py-2 lg:hidden">
-          {(['overview', 'report', 'board'] as ViewKey[]).map((key) => (
+          {(['overview', 'report', 'board', 'issues'] as ViewKey[]).map((key) => (
             <button
               key={key}
               onClick={() => setView(key)}
@@ -206,9 +235,13 @@ export function App() {
                   settings={settings}
                   deliveries={deliveries}
                   online={online}
+                  issueSummary={issueData?.summary ?? null}
                   onSent={onSent}
                   onOpenSettings={() => setSettingsOpen(true)}
                 />
+              )}
+              {view === 'issues' && (
+                <Issues data={issueData} loading={issueLoading} error={issueError} onRefresh={loadIssues} />
               )}
               {view === 'board' && (
                 <Board

@@ -32,6 +32,38 @@ export interface ApiState {
   deliveries: Delivery[]
 }
 
+export interface Issue {
+  id: number
+  seq: number
+  title: string
+  status: string
+  priority: string
+  itype: string
+  created_at: string
+  updated_at: string
+  comment_count: number
+  cover: string | null
+}
+
+export interface IssueWeek {
+  short: string
+  created: number
+  closed: number
+  touched: number
+}
+
+export interface IssueSummary {
+  source: string
+  fetchedAt: string
+  total: number
+  open: number
+  closed: number
+  byStatus: Record<string, number>
+  byType: Record<string, number>
+  byPriority: Record<string, number>
+  weekly: IssueWeek[]
+}
+
 const BASE = '/api'
 
 async function request<T>(path: string, init?: RequestInit): Promise<T> {
@@ -56,6 +88,7 @@ export const api = {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
+  issues: () => request<{ issues: Issue[]; summary: IssueSummary }>('/issues'),
   preview: (week: number) =>
     request<{ week: number; markdown: string; card: unknown; channel: string }>('/report/preview', {
       method: 'POST',

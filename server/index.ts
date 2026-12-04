@@ -5,6 +5,7 @@ import { join } from 'node:path'
 import { reportMarkdown } from '../src/data/derive'
 import { CURRENT_WEEK } from '../src/data/mock'
 import { buildFeishuCard, buildGenericPayload } from './feishu'
+import { fetchIssues, summarize, weekIssueLine } from './issues'
 import {
   addDelivery,
   getDeliveries,
@@ -91,13 +92,22 @@ function clampInt(value: unknown, min: number, max: number, fallback: number) {
 
 /* ── 周报生成与推送 ──────────────────────────────────── */
 
-app.post('/api/report/preview', (req, res) => {
+app.get('/api/issues', async (_req, res) => {
+  try {
+    const issues = await fetchIssues()
+    res.json({ issues, summary: summarize(issues) })
+  } catch (error) {
+    res.status(502).json({ error: error instanceof Error ? error.message : '问题看板不可用' })
+  }
+})
+
+app.post('/api/report/preview', async (req, res) => {
   const week = Number(req.body?.week ?? CURRENT_WEEK)
   const tasks = getTasks()
   const settings = getSettings()
   res.json({
     week,
-    markdown: reportMarkdown(week, tasks),
+    markdown: reportMarkdown(week, tasks, await issueDigest(week)),
     card: buildFeishuCard(week, tasks),
     channel: settings.channel,
   })
@@ -127,10 +137,11 @@ async function sendReport(week: number, { dryRun, triggeredBy }: SendOptions) {
   const stamp = new Date().toISOString()
   const fileName = `week-${week}-${stamp.replace(/[:.]/g, '-')}`
 
+  const digest = await issueDigest(week)
   const payload =
     settings.channel === 'feishu'
-      ? buildFeishuCard(week, tasks)
-      : buildGenericPayload(reportMarkdown(week, tasks), week)
+      ? buildFeishuCard(week, tasks, digest)
+      : buildGenericPayload(reportMarkdown(week, tasks, digest), week)
 
   if (dryRun || !settings.webhookUrl) {
     const path = writeOutbox(fileName, payload)
@@ -189,6 +200,18 @@ async function sendReport(week: number, { dryRun, triggeredBy }: SendOptions) {
   }
   addDelivery(delivery)
   return { ok, mode: 'webhook' as const, detail, delivery }
+}
+
+/* ── 问题看板（只读） ───────────────────────────────── */
+
+async function issueDigest(week: number) {
+  try {
+    const issues = await fetchIssues()
+    return weekIssueLine(summarize(issues), week)
+  } catch (error) {
+    console.warn('[issues] 取数失败，周报将跳过线上问题段落：', error instanceof Error ? error.message : error)
+    return undefined
+  }
 }
 
 /* ── 定时任务 ───────────────────────────────────────── */

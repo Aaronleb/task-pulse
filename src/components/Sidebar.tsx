@@ -1,15 +1,16 @@
 import { motion } from 'framer-motion'
-import { LayoutDashboard, FileText, LayoutGrid, Settings, Activity } from 'lucide-react'
+import { LayoutDashboard, FileText, LayoutGrid, Settings, Activity, Bug } from 'lucide-react'
 import { cn } from '../lib/utils'
 import type { WeekStats } from '../data/derive'
 import { CURRENT_WEEK } from '../data/mock'
 
-export type ViewKey = 'overview' | 'report' | 'board'
+export type ViewKey = 'overview' | 'report' | 'board' | 'issues'
 
 const NAV: { key: ViewKey; label: string; icon: typeof Activity; hint: string }[] = [
   { key: 'overview', label: '总览', icon: LayoutDashboard, hint: '进度与风险' },
   { key: 'report', label: '周报', icon: FileText, hint: '一键生成' },
   { key: 'board', label: '看板', icon: LayoutGrid, hint: '任务流转' },
+  { key: 'issues', label: '问题', icon: Bug, hint: '线上问题单' },
 ]
 
 export function Sidebar({
