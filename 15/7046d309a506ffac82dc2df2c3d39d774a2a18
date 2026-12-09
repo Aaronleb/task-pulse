@@ -1,0 +1,27 @@
+src/App.tsx
+  s_117aaf6b5dc963::t_b365ede7d19620 409,413
+  s_117aaf6b5dc963::t_6d3515d01937b3 238-243
+src/views/Overview.tsx
+  s_117aaf6b5dc963::t_8ef269268d870f 1,3,6,15,19,23,27,29-42
+  s_117aaf6b5dc963::t_fb57c17ac1ecae 58-123
+  s_117aaf6b5dc963::t_cdb7007e2de5fb 5,9
+  s_117aaf6b5dc963::t_0275c6d30b5cbe 210-227,229-239,241-242
+src/data/types.ts
+  s_117aaf6b5dc963::t_857b316d4a931c 20-21
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "157046d309a506ffac82dc2df2c3d39d774a2a18",
+  "prompts": {},
+  "sessions": {
+    "s_117aaf6b5dc963": {
+      "agent_id": {
+        "tool": "cursor",
+        "id": "14cb4616-14c4-4b52-a4ca-79b5ca1059b4",
+        "model": "headless"
+      },
+      "human_author": "ext.lierbao1 <ext.lierbao1@jd.com>"
+    }
+  }
+}
