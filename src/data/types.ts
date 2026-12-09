@@ -26,6 +26,13 @@ export interface TaskImage {
   url: string
 }
 
+export interface TaskComment {
+  id: string
+  author: string
+  content: string
+  createdAt: string
+}
+
 export interface Task {
   id: string
   title: string
@@ -48,6 +55,7 @@ export interface Task {
   /** 已发布后收入「已归档」，不再出现在看板列里。 */
   archived?: boolean
   images?: TaskImage[]
+  comments?: TaskComment[]
 }
 
 export interface Week {

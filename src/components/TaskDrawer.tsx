@@ -1,5 +1,6 @@
+import { useEffect, useState } from 'react'
 import { AnimatePresence, motion } from 'framer-motion'
-import { AlertCircle, Check, X } from 'lucide-react'
+import { AlertCircle, Check, MessageSquare, Send, X } from 'lucide-react'
 import type { Project, Status, Task } from '../data/types'
 import { fmtDate, memberById } from '../data/derive'
 import { Avatar, PRIORITY_META, ProjectChip, STATUS_META, TaskImageGrid, taskImages } from './ui'
@@ -13,6 +14,7 @@ export function TaskDrawer({
   onClose,
   onStatus,
   onProgress,
+  onComment,
   onArchive,
   readOnly,
 }: {
@@ -21,9 +23,26 @@ export function TaskDrawer({
   onClose: () => void
   onStatus: (id: string, status: Status) => void
   onProgress: (id: string, value: number) => void
+  onComment?: (id: string, content: string) => void
   onArchive?: (id: string, archived: boolean) => void
   readOnly?: boolean
 }) {
+  const [commentText, setCommentText] = useState('')
+
+  useEffect(() => {
+    setCommentText('')
+  }, [task?.id])
+
+  const submitComment = () => {
+    if (!task || !onComment || readOnly) return
+    const text = commentText.trim()
+    if (!text) return
+    onComment(task.id, text)
+    setCommentText('')
+  }
+
+  const comments = task?.comments ?? []
+
   return (
     <AnimatePresence>
       {task && (
@@ -177,22 +196,84 @@ export function TaskDrawer({
                 </Meta>
               </div>
 
-              {(task.note || taskImages(task.images).length > 0) && (
-                <div className="mt-6 rounded-[11px] border border-line/70 bg-veil/[0.018] p-3">
-                  {task.note && (
-                    <>
-                      <div className="eyebrow mb-1.5">描述</div>
-                      <p className="text-[11.5px] leading-relaxed text-muted">{task.note}</p>
-                    </>
-                  )}
-                  {taskImages(task.images).length > 0 && (
-                    <>
-                      <div className={task.note ? 'eyebrow mb-1.5 mt-3' : 'eyebrow mb-1.5'}>图片</div>
-                      <TaskImageGrid images={task.images} />
-                    </>
-                  )}
+              <div className="mt-6 rounded-[11px] border border-line/70 bg-veil/[0.018] p-3">
+                <div className="eyebrow mb-1.5">详情</div>
+                {task.note ? (
+                  <p className="whitespace-pre-wrap text-[12px] leading-relaxed text-ink/85">{task.note}</p>
+                ) : (
+                  <p className="text-[11.5px] text-faint">暂无详情描述</p>
+                )}
+                {taskImages(task.images).length > 0 && (
+                  <>
+                    <div className="eyebrow mb-1.5 mt-3">图片</div>
+                    <TaskImageGrid images={task.images} />
+                  </>
+                )}
+              </div>
+
+              <div className="mt-6">
+                <div className="mb-2.5 flex items-center justify-between">
+                  <div className="eyebrow flex items-center gap-1.5">
+                    <MessageSquare className="h-3 w-3" />
+                    评论
+                  </div>
+                  <span className="font-mono text-[10px] text-faint">{comments.length}</span>
                 </div>
-              )}
+
+                {comments.length > 0 ? (
+                  <div className="space-y-2">
+                    {comments.map((item) => (
+                      <div
+                        key={item.id}
+                        className="rounded-[10px] border border-line/70 bg-veil/[0.018] px-3 py-2.5"
+                      >
+                        <div className="flex items-center justify-between gap-2 text-[11px]">
+                          <span className="font-medium text-ink/90">{item.author}</span>
+                          <span className="font-mono text-[10px] text-faint">{fmtCommentTime(item.createdAt)}</span>
+                        </div>
+                        <p className="mt-1 whitespace-pre-wrap text-[12px] leading-relaxed text-muted">
+                          {item.content}
+                        </p>
+                      </div>
+                    ))}
+                  </div>
+                ) : (
+                  <p className="rounded-[10px] border border-dashed border-line/70 px-3 py-3 text-center text-[11.5px] text-faint">
+                    还没有评论
+                  </p>
+                )}
+
+                {onComment && (
+                  <div className="mt-3">
+                    <textarea
+                      value={commentText}
+                      onChange={(event) => setCommentText(event.target.value)}
+                      onKeyDown={(event) => {
+                        if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
+                          event.preventDefault()
+                          submitComment()
+                        }
+                      }}
+                      disabled={readOnly}
+                      rows={3}
+                      maxLength={2000}
+                      placeholder={readOnly ? '历史周期或已归档问题不可评论' : '添加评论…（⌘/Ctrl + Enter 发送）'}
+                      className="w-full resize-none rounded-[10px] border border-line/80 bg-surface px-3 py-2 text-[12px] text-ink outline-none placeholder:text-faint focus:border-copper/60 disabled:cursor-not-allowed disabled:opacity-45"
+                    />
+                    <div className="mt-2 flex justify-end">
+                      <button
+                        type="button"
+                        disabled={readOnly || !commentText.trim()}
+                        onClick={submitComment}
+                        className="focus-ring inline-flex h-8 items-center gap-1.5 rounded-full bg-copper px-3.5 text-[12px] font-medium text-on-copper transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-35"
+                      >
+                        <Send className="h-3 w-3" />
+                        发表评论
+                      </button>
+                    </div>
+                  </div>
+                )}
+              </div>
             </div>
 
             <div className="flex items-center gap-2 border-t border-line/70 px-6 py-4">
@@ -242,4 +323,11 @@ function Meta({ label, children }: { label: string; children: React.ReactNode })
       {children}
     </div>
   )
+}
+
+function fmtCommentTime(iso: string) {
+  const date = new Date(iso)
+  if (Number.isNaN(date.getTime())) return iso
+  const pad = (n: number) => String(n).padStart(2, '0')
+  return `${pad(date.getMonth() + 1)}-${pad(date.getDate())} ${pad(date.getHours())}:${pad(date.getMinutes())}`
 }

@@ -189,6 +189,20 @@ export function App() {
   const changeProgress = (id: string, value: number) =>
     setTasks((list) => list.map((task) => (task.id === id ? { ...task, progress: value } : task)))
 
+  const addComment = (id: string, content: string) => {
+    const text = content.trim()
+    if (!text) return
+    const comment = {
+      id: `C-${Date.now().toString(36)}`,
+      author: members[0]?.name ?? '陈可',
+      content: text,
+      createdAt: new Date().toISOString(),
+    }
+    setTasks((list) =>
+      list.map((task) => (task.id === id ? { ...task, comments: [...(task.comments ?? []), comment] } : task)),
+    )
+  }
+
   const createIssue = (draft: IssueDraft) => {
     if (!active || !clock) return
     const seq =
@@ -447,6 +461,7 @@ export function App() {
         onClose={() => setSelectedId(null)}
         onStatus={changeStatus}
         onProgress={changeProgress}
+        onComment={addComment}
         onArchive={setArchived}
         readOnly={readOnly || Boolean(selected?.archived)}
       />

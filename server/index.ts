@@ -104,18 +104,32 @@ function imageExt(buf: Buffer, type: string) {
 }
 
 function sanitizeTaskImages(task: Task): Task {
-  if (!Array.isArray(task?.images)) return task
-  const images = task.images
-    .filter((image) => image && /^\/api\/uploads\/[\w.-]+$/.test(image.url))
-    .slice(0, 6)
-    .map((image) => ({
-      id: String(image.id ?? '').slice(0, 40),
-      name: String(image.name ?? '').slice(0, 80),
-      url: image.url,
-    }))
   const next = { ...task }
-  if (images.length) next.images = images
-  else delete next.images
+  if (Array.isArray(task?.images)) {
+    const images = task.images
+      .filter((image) => image && /^\/api\/uploads\/[\w.-]+$/.test(image.url))
+      .slice(0, 6)
+      .map((image) => ({
+        id: String(image.id ?? '').slice(0, 40),
+        name: String(image.name ?? '').slice(0, 80),
+        url: image.url,
+      }))
+    if (images.length) next.images = images
+    else delete next.images
+  }
+  if (Array.isArray(task?.comments)) {
+    const comments = task.comments
+      .filter((item) => item && typeof item.content === 'string' && item.content.trim())
+      .slice(-100)
+      .map((item) => ({
+        id: String(item.id ?? '').slice(0, 40),
+        author: String(item.author ?? '成员').slice(0, 40),
+        content: item.content.trim().slice(0, 2000),
+        createdAt: String(item.createdAt ?? '').slice(0, 40),
+      }))
+    if (comments.length) next.comments = comments
+    else delete next.comments
+  }
   return next
 }
 
