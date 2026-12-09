@@ -1,7 +1,8 @@
 import { motion } from 'framer-motion'
-import { milestones, weeks } from '../data/mock'
+import { milestones } from '../data/mock'
 import { risks, teamLoad, trend, upcoming, weekStats } from '../data/derive'
-import type { Task } from '../data/types'
+import type { Task, Week } from '../data/types'
+import type { WeekAt } from '../data/weeks'
 import { TrendChart } from '../components/TrendChart'
 import { MilestoneTrack, RiskList, TeamLoadList, UpcomingList } from '../components/Panels'
 import { Counter, DeltaChip, ProgressRing, SectionHeader, Sparkline } from '../components/ui'
@@ -9,24 +10,32 @@ import { Counter, DeltaChip, ProgressRing, SectionHeader, Sparkline } from '../c
 export function Overview({
   weekIdx,
   tasks,
+  projectId,
+  code,
+  weeks,
+  at,
   onSelect,
 }: {
   weekIdx: number
   tasks: Task[]
+  projectId: string
+  code: string
+  weeks: Week[]
+  at: WeekAt
   onSelect: (id: string) => void
 }) {
-  const stats = weekStats(weekIdx, tasks)
-  const prev = weekIdx > weeks[0].index ? weekStats(weekIdx - 1, tasks) : null
-  const series = trend(tasks)
+  const stats = weekStats(weekIdx, tasks, at)
+  const prev = weekIdx > 1 ? weekStats(weekIdx - 1, tasks, at) : null
+  const series = trend(tasks, weeks, at)
   const load = teamLoad(weekIdx, tasks)
-  const riskItems = risks(weekIdx, tasks)
-  const next = upcoming(weekIdx, tasks)
+  const riskItems = risks(weekIdx, tasks, at)
+  const next = upcoming(weekIdx, tasks, at)
   const rateDelta = prev ? stats.rate - prev.rate : 0
   const p0Open = stats.open.filter((t) => t.priority === 'P0').length
   const overloaded = load.filter((l) => l.ratio > 1).length
-  const utilization = Math.round(
-    (load.reduce((sum, l) => sum + l.remaining, 0) / (load.length * load[0].capacity)) * 100,
-  )
+  const utilization = load.length
+    ? Math.round((load.reduce((sum, l) => sum + l.remaining, 0) / (load.length * load[0].capacity)) * 100)
+    : 0
   const riskBreakdown = {
     blocked: riskItems.filter((r) => r.kind === 'blocked').length,
     overdue: riskItems.filter((r) => r.kind === 'overdue').length,
@@ -43,7 +52,7 @@ export function Overview({
           unit="项 / 本周"
           delta={stats.delta}
           series={series.map((s) => s.done)}
-          tone="#ff7a45"
+          tone="var(--color-copper)"
         />
         <Kpi
           index={1}
@@ -53,7 +62,7 @@ export function Overview({
           delta={rateDelta}
           deltaUnit="pt"
           series={series.map((s) => s.rate)}
-          tone="#e9d3ae"
+          tone="var(--color-sand)"
           variant="bar"
         />
         <Kpi
@@ -62,7 +71,7 @@ export function Overview({
           value={stats.open.length}
           unit={`项 · P0 ${p0Open}`}
           series={series.map((s) => s.open)}
-          tone="#86a9d6"
+          tone="var(--color-sky)"
         />
         <Kpi
           index={3}
@@ -70,7 +79,7 @@ export function Overview({
           value={riskItems.length}
           unit={`阻塞 ${stats.blocked.length} / 逾期 ${stats.overdue.length}`}
           series={series.map((s) => s.overdue)}
-          tone={riskItems.length ? '#ff5e78' : '#62d3a0'}
+          tone={riskItems.length ? 'var(--color-rose)' : 'var(--color-mint)'}
           alert={riskItems.length > 0}
         />
       </div>
@@ -87,8 +96,8 @@ export function Overview({
             hint={`近 8 周 · 本周交付 ${stats.done.length} 项，新增 ${stats.created.length} 项`}
             right={
               <div className="flex items-center gap-3.5 pt-1">
-                <Legend color="#e85c22" label="交付" />
-                <Legend color="#6a635a" label="新增" outline />
+                <Legend color="var(--color-copper)" label="交付" />
+                <Legend color="var(--color-faint)" label="新增" outline />
               </div>
             }
           />
@@ -116,7 +125,7 @@ export function Overview({
           <div className="grid grid-cols-3 divide-x divide-line/60 border-t border-line/60 py-3">
             <RingStat label="完成" value={stats.done.length} />
             <RingStat label="在办" value={stats.open.length} />
-            <RingStat label="逾期" value={stats.overdue.length} tone="#ff5e78" />
+            <RingStat label="逾期" value={stats.overdue.length} tone="var(--color-rose)" />
           </div>
         </motion.section>
       </div>
@@ -170,13 +179,13 @@ export function Overview({
             }
           />
           <div className="flex-1">
-            <RiskList items={riskItems} onSelect={onSelect} />
+            <RiskList items={riskItems} code={code} onSelect={onSelect} />
           </div>
           {riskItems.length > 0 && (
             <div className="mt-auto flex items-center gap-3.5 border-t border-line/60 px-5 py-3 text-[10px] text-faint">
-              <RiskTally color="#ff5e78" label="阻塞" value={riskBreakdown.blocked} />
-              <RiskTally color="#e9d3ae" label="逾期" value={riskBreakdown.overdue} />
-              <RiskTally color="#ff9a6c" label="高风险" value={riskBreakdown.high} />
+              <RiskTally color="var(--color-rose)" label="阻塞" value={riskBreakdown.blocked} />
+              <RiskTally color="var(--color-sand)" label="逾期" value={riskBreakdown.overdue} />
+              <RiskTally color="var(--color-copper-soft)" label="高风险" value={riskBreakdown.high} />
               <span className="ml-auto font-mono text-[9.5px] text-faint/70">按严重程度排序</span>
             </div>
           )}
@@ -191,7 +200,7 @@ export function Overview({
           className="card overflow-hidden"
         >
           <SectionHeader title="本周节奏" hint="里程碑与关键节点" />
-          <MilestoneTrack items={milestones} />
+          <MilestoneTrack items={milestones.filter((item) => item.projectId === projectId)} />
         </motion.section>
 
         <motion.section
@@ -215,7 +224,7 @@ function Kpi({
   delta,
   deltaUnit,
   series,
-  tone = '#ff7a45',
+  tone = 'var(--color-copper)',
   alert,
   index,
   variant = 'spark',
@@ -265,7 +274,7 @@ function RiskTally({ color, label, value }: { color: string; label: string; valu
 function RateBar({ value, target = 80 }: { value: number; target?: number }) {
   return (
     <div className="relative h-[30px]">
-      <div className="absolute inset-x-0 top-[12px] h-[4px] rounded-full bg-[#221f1c]" />
+      <div className="absolute inset-x-0 top-[12px] h-[4px] rounded-full bg-track" />
       <motion.div
         className="absolute top-[12px] h-[4px] rounded-full bg-gradient-to-r from-copper to-[#ffc79e]"
         initial={{ width: 0 }}
@@ -286,7 +295,7 @@ function RateBar({ value, target = 80 }: { value: number; target?: number }) {
   )
 }
 
-function RingStat({ label, value, tone = '#f2ede6' }: { label: string; value: number; tone?: string }) {
+function RingStat({ label, value, tone = 'var(--color-ink)' }: { label: string; value: number; tone?: string }) {
   return (
     <div className="px-2 text-center">
       <div className="num text-[15px]" style={{ color: tone }}>
@@ -304,7 +313,7 @@ function Legend({ color, label, outline }: { color: string; label: string; outli
         className="h-2 w-2 rounded-[2px]"
         style={{
           background: outline ? 'transparent' : color,
-          border: outline ? `1px solid #4a453d` : 'none',
+          border: outline ? `1px solid ${color}` : 'none',
         }}
       />
       {label}

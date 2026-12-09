@@ -1,18 +1,20 @@
+import { randomBytes } from 'node:crypto'
 import express from 'express'
 import cron from 'node-cron'
-import { existsSync } from 'node:fs'
-import { join } from 'node:path'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import { join, resolve, sep } from 'node:path'
+import type { Task, TaskImage } from '../src/data/types'
 import { reportMarkdown } from '../src/data/derive'
-import { CURRENT_WEEK } from '../src/data/mock'
+import { makeClock } from '../src/data/weeks'
 import { buildFeishuCard, buildGenericPayload } from './feishu'
-import { fetchIssues, summarize, weekIssueLine } from './issues'
-import { issueDetail, issuesOf, listSources, loadSource } from './sources'
 import {
   addDelivery,
   getDeliveries,
+  getProjects,
   getSettings,
   getTasks,
   maskWebhook,
+  saveProjects,
   saveSettings,
   saveTasks,
   writeOutbox,
@@ -35,6 +37,7 @@ app.get('/api/state', (_req, res) => {
   const settings = getSettings()
   res.json({
     tasks: getTasks(),
+    projects: getProjects(),
     settings: {
       channel: settings.channel,
       webhookConfigured: Boolean(settings.webhookUrl),
@@ -52,9 +55,69 @@ app.put('/api/tasks', (req, res) => {
     res.status(400).json({ error: 'tasks 必须是非空数组' })
     return
   }
-  saveTasks(tasks)
+  saveTasks(tasks.map((task: Task) => sanitizeTaskImages(task)))
   res.json({ ok: true, count: tasks.length })
 })
+
+/* 图片单独落盘，任务 JSON 里只存地址，避免整包任务被截图撑爆。 */
+const UPLOAD_DIR = resolve(process.cwd(), 'data', 'uploads')
+const IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/gif', 'image/webp']
+
+app.post('/api/uploads', express.raw({ type: IMAGE_TYPES, limit: '8mb' }), (req, res) => {
+  const type = String(req.headers['content-type'] ?? '').split(';')[0].trim().toLowerCase()
+  const body = Buffer.isBuffer(req.body) ? req.body : Buffer.alloc(0)
+  const ext = imageExt(body, type)
+  if (!ext) {
+    res.status(400).json({ error: '只支持 png、jpg、gif、webp 图片' })
+    return
+  }
+  mkdirSync(UPLOAD_DIR, { recursive: true })
+  const id = `${Date.now().toString(36)}${randomBytes(4).toString('hex')}`
+  const filename = `${id}.${ext}`
+  writeFileSync(join(UPLOAD_DIR, filename), body)
+  const rawName = typeof req.query.name === 'string' ? req.query.name : `image.${ext}`
+  const name = rawName.replace(/[^\w.\-\u4e00-\u9fff]+/g, '_').slice(0, 80) || `image.${ext}`
+  const image: TaskImage = { id, name, url: `/api/uploads/${filename}` }
+  res.json(image)
+})
+
+app.get('/api/uploads/:file', (req, res) => {
+  const file = req.params.file
+  if (!/^[\w.-]+$/.test(file)) {
+    res.status(400).end()
+    return
+  }
+  const full = resolve(UPLOAD_DIR, file)
+  if (!full.startsWith(`${UPLOAD_DIR}${sep}`) || !existsSync(full)) {
+    res.status(404).end()
+    return
+  }
+  res.sendFile(full)
+})
+
+function imageExt(buf: Buffer, type: string) {
+  if (type === 'image/png' && buf.length >= 8 && buf[0] === 0x89 && buf[1] === 0x50 && buf[2] === 0x4e && buf[3] === 0x47) return 'png'
+  if (type === 'image/jpeg' && buf.length >= 3 && buf[0] === 0xff && buf[1] === 0xd8 && buf[2] === 0xff) return 'jpg'
+  if (type === 'image/gif' && buf.length >= 6 && buf.subarray(0, 4).toString('ascii') === 'GIF8') return 'gif'
+  if (type === 'image/webp' && buf.length >= 12 && buf.subarray(0, 4).toString('ascii') === 'RIFF' && buf.subarray(8, 12).toString('ascii') === 'WEBP') return 'webp'
+  return null
+}
+
+function sanitizeTaskImages(task: Task): Task {
+  if (!Array.isArray(task?.images)) return task
+  const images = task.images
+    .filter((image) => image && /^\/api\/uploads\/[\w.-]+$/.test(image.url))
+    .slice(0, 6)
+    .map((image) => ({
+      id: String(image.id ?? '').slice(0, 40),
+      name: String(image.name ?? '').slice(0, 80),
+      url: image.url,
+    }))
+  const next = { ...task }
+  if (images.length) next.images = images
+  else delete next.images
+  return next
+}
 
 /* ── 设置 ───────────────────────────────────────────── */
 
@@ -91,98 +154,84 @@ function clampInt(value: unknown, min: number, max: number, fallback: number) {
   return Math.min(max, Math.max(min, Math.round(n)))
 }
 
+app.put('/api/projects', (req, res) => {
+  const projects = req.body?.projects
+  if (!Array.isArray(projects)) {
+    res.status(400).json({ error: 'projects 必须是数组' })
+    return
+  }
+  saveProjects(projects)
+  res.json({ ok: true, count: projects.length })
+})
+
 /* ── 周报生成与推送 ──────────────────────────────────── */
 
-app.get('/api/projects', (_req, res) => {
-  res.json({ sources: listSources() })
-})
-
-app.get('/api/issues', async (req, res) => {
-  const key = typeof req.query.source === 'string' ? req.query.source : listSources()[0]?.key
-
-  if (key) {
-    const source = loadSource(key)
-    if (source) {
-      const issues = issuesOf(source)
-      res.json({ issues, summary: { ...summarize(issues), source: source.meta.remote, label: source.meta.label } })
-      return
-    }
-  }
-
-  // 没有本地快照时退回线上只读
-  try {
-    const issues = await fetchIssues()
-    res.json({ issues, summary: summarize(issues) })
-  } catch (error) {
-    res.status(502).json({ error: error instanceof Error ? error.message : '问题看板不可用' })
-  }
-})
-
-app.get('/api/issues/:seq', (req, res) => {
-  const key = typeof req.query.source === 'string' ? req.query.source : listSources()[0]?.key
-  const source = key ? loadSource(key) : null
-  if (!source) {
-    res.status(404).json({ error: '没有本地数据源，先跑 pnpm import:issues' })
+app.post('/api/report/preview', (req, res) => {
+  const project = resolveProject(req.body?.projectId)
+  if (!project) {
+    res.status(404).json({ error: '项目不存在' })
     return
   }
-  const detail = issueDetail(source, Number(req.params.seq))
-  if (!detail) {
-    res.status(404).json({ error: '问题不存在' })
-    return
-  }
-  res.json(detail)
-})
-
-app.post('/api/report/preview', async (req, res) => {
-  const week = Number(req.body?.week ?? CURRENT_WEEK)
-  const tasks = getTasks()
+  const clock = makeClock(project.createdAt)
+  const week = Number(req.body?.week ?? clock.current)
+  const tasks = tasksOf(project.id)
   const settings = getSettings()
   res.json({
     week,
-    markdown: reportMarkdown(
-      week,
-      tasks,
-      await issueDigest(week, typeof req.body?.source === 'string' ? req.body.source : undefined),
-    ),
-    card: buildFeishuCard(week, tasks),
+    markdown: reportMarkdown(week, tasks, clock.at, project),
+    card: buildFeishuCard(week, tasks, clock.at, project.name),
     channel: settings.channel,
   })
 })
 
 app.post('/api/report/send', async (req, res) => {
-  const week = Number(req.body?.week ?? CURRENT_WEEK)
   const dryRun = Boolean(req.body?.dryRun)
   const triggeredBy: 'manual' | 'schedule' | 'test' = req.body?.triggeredBy ?? 'manual'
+  const project = resolveProject(req.body?.projectId)
+  if (!project) {
+    res.status(404).json({ error: '项目不存在' })
+    return
+  }
+  const clock = makeClock(project.createdAt)
+  const week = Number(req.body?.week ?? clock.current)
 
   try {
-    const result = await sendReport(week, {
-      dryRun,
-      triggeredBy,
-      source: typeof req.body?.source === 'string' ? req.body.source : undefined,
-    })
+    const result = await sendReport(week, { dryRun, triggeredBy, projectId: project.id })
     res.status(result.ok ? 200 : 502).json(result)
   } catch (error) {
     res.status(500).json({ ok: false, detail: error instanceof Error ? error.message : '发送失败' })
   }
 })
 
+function resolveProject(id: unknown) {
+  const projects = getProjects()
+  if (typeof id === 'string' && id) return projects.find((project) => project.id === id)
+  return projects[0]
+}
+
+function tasksOf(projectId: string) {
+  return getTasks().filter((task) => task.projectId === projectId)
+}
+
 interface SendOptions {
   dryRun: boolean
   triggeredBy: 'manual' | 'schedule' | 'test'
-  source?: string
+  projectId: string
 }
 
-async function sendReport(week: number, { dryRun, triggeredBy, source }: SendOptions) {
+async function sendReport(week: number, { dryRun, triggeredBy, projectId }: SendOptions) {
   const settings = getSettings()
-  const tasks = getTasks()
+  const project = getProjects().find((item) => item.id === projectId)
+  if (!project) throw new Error('项目不存在')
+  const tasks = tasksOf(project.id)
+  const clock = makeClock(project.createdAt)
   const stamp = new Date().toISOString()
-  const fileName = `week-${week}-${stamp.replace(/[:.]/g, '-')}`
+  const fileName = `${project.code}-week-${week}-${stamp.replace(/[:.]/g, '-')}`
 
-  const digest = await issueDigest(week, source)
   const payload =
     settings.channel === 'feishu'
-      ? buildFeishuCard(week, tasks, digest)
-      : buildGenericPayload(reportMarkdown(week, tasks, digest), week)
+      ? buildFeishuCard(week, tasks, clock.at, project.name)
+      : buildGenericPayload(reportMarkdown(week, tasks, clock.at, project), week)
 
   if (dryRun || !settings.webhookUrl) {
     const path = writeOutbox(fileName, payload)
@@ -243,19 +292,6 @@ async function sendReport(week: number, { dryRun, triggeredBy, source }: SendOpt
   return { ok, mode: 'webhook' as const, detail, delivery }
 }
 
-/* ── 问题看板（只读） ───────────────────────────────── */
-
-async function issueDigest(week: number, key?: string) {
-  try {
-    const local = key ? loadSource(key) : loadSource(listSources()[0]?.key ?? '')
-    const issues = local ? issuesOf(local) : await fetchIssues()
-    return weekIssueLine(summarize(issues), week)
-  } catch (error) {
-    console.warn('[issues] 取数失败，周报将跳过线上问题段落：', error instanceof Error ? error.message : error)
-    return undefined
-  }
-}
-
 /* ── 定时任务 ───────────────────────────────────────── */
 
 let job: ReturnType<typeof cron.schedule> | null = null
@@ -278,8 +314,11 @@ function applySchedule() {
     async () => {
       console.log('[cron] 触发周报推送', new Date().toISOString())
       try {
-        const result = await sendReport(CURRENT_WEEK, { dryRun: false, triggeredBy: 'schedule' })
-        console.log('[cron] 结果：', result.detail)
+        for (const project of getProjects()) {
+          const current = makeClock(project.createdAt).current
+          const result = await sendReport(current, { dryRun: false, triggeredBy: 'schedule', projectId: project.id })
+          console.log(`[cron] ${project.code}：`, result.detail)
+        }
       } catch (error) {
         console.error('[cron] 发送失败：', error)
       }
@@ -299,6 +338,14 @@ if (existsSync(dist)) {
   app.use(express.static(dist))
   app.get(/^(?!\/api).*/, (_req, res) => res.sendFile(join(dist, 'index.html')))
 }
+
+app.use((error: { type?: string; status?: number }, _req: express.Request, res: express.Response, next: express.NextFunction) => {
+  if (error?.type === 'entity.too.large' || error?.status === 413) {
+    res.status(413).json({ error: '单张图片不能超过 8MB' })
+    return
+  }
+  next(error)
+})
 
 app.listen(PORT, () => {
   console.log(`[server] http://localhost:${PORT}`)

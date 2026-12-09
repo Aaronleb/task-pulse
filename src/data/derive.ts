@@ -1,12 +1,9 @@
-import { CURRENT_WEEK, members, projects, weekByIndex, weeks } from './mock'
+import { members } from './mock'
 import type { MemberLoad, RiskItem, Status, Task, Week } from './types'
+import { todayISO, type WeekAt } from './weeks'
 
 export function memberById(id: string) {
   return members.find((m) => m.id === id)
-}
-
-export function projectById(id: string) {
-  return projects.find((p) => p.id === id)
 }
 
 export function fmtDate(isoDate: string) {
@@ -14,10 +11,10 @@ export function fmtDate(isoDate: string) {
   return `${Number(m)}.${d}`
 }
 
-export function stateAt(task: Task, week: number): { status: Status; progress: number } | null {
+export function stateAt(task: Task, week: number, current: number): { status: Status; progress: number } | null {
   if (task.createdWeek > week) return null
   if (task.doneWeek !== null && task.doneWeek <= week) return { status: 'done', progress: 100 }
-  if (week === CURRENT_WEEK) return { status: task.status, progress: task.progress }
+  if (week === current) return { status: task.status, progress: task.progress }
   const p = task.progress
   const status: Status = p >= 80 ? 'review' : p > 0 ? 'doing' : 'todo'
   return { status, progress: p }
@@ -39,8 +36,8 @@ export interface WeekStats {
   delta: number
 }
 
-export function weekStats(index: number, tasks: Task[]): WeekStats {
-  const week = weekByIndex(index)
+export function weekStats(index: number, tasks: Task[], at: WeekAt): WeekStats {
+  const week = at(index)
   const done = tasks.filter((t) => t.doneWeek === index)
   const created = tasks.filter((t) => t.createdWeek === index)
   const open = tasks.filter((t) => isOpenAt(t, index))
@@ -71,9 +68,9 @@ export interface TrendPoint {
   overdue: number
 }
 
-export function trend(tasks: Task[]): TrendPoint[] {
+export function trend(tasks: Task[], weeks: Week[], at: WeekAt): TrendPoint[] {
   return weeks.map((w) => {
-    const s = weekStats(w.index, tasks)
+    const s = weekStats(w.index, tasks, at)
     return {
       short: w.short,
       label: w.label,
@@ -88,8 +85,10 @@ export function trend(tasks: Task[]): TrendPoint[] {
 
 export function teamLoad(index: number, tasks: Task[]): MemberLoad[] {
   const open = tasks.filter((t) => isOpenAt(t, index))
+  const involved = new Set(tasks.map((t) => t.assigneeId))
   const capacity = 5
   return members
+    .filter((member) => involved.has(member.id))
     .map((member) => {
       const own = open.filter((t) => t.assigneeId === member.id)
       const remaining = own.reduce((sum, t) => sum + Math.max(0, t.estimate - t.spent), 0)
@@ -104,8 +103,8 @@ export function teamLoad(index: number, tasks: Task[]): MemberLoad[] {
     .sort((a, b) => b.ratio - a.ratio)
 }
 
-export function risks(index: number, tasks: Task[]): RiskItem[] {
-  const week = weekByIndex(index)
+export function risks(index: number, tasks: Task[], at: WeekAt): RiskItem[] {
+  const week = at(index)
   const open = tasks.filter((t) => isOpenAt(t, index))
   const items: RiskItem[] = []
   for (const t of open) {
@@ -121,51 +120,50 @@ export function risks(index: number, tasks: Task[]): RiskItem[] {
   return items.sort((a, b) => order[a.kind] - order[b.kind])
 }
 
-export function upcoming(index: number, tasks: Task[]) {
-  const week = weekByIndex(index)
+export function upcoming(index: number, tasks: Task[], at: WeekAt) {
+  const week = at(index)
   return tasks
     .filter((t) => isOpenAt(t, index) && t.due >= week.end && !t.blocked)
     .sort((a, b) => a.due.localeCompare(b.due))
     .slice(0, 6)
 }
 
-export function boardColumns(index: number, tasks: Task[]) {
+export function boardColumns(index: number, tasks: Task[], current: number) {
   const columns: { key: Status; title: string; hint: string }[] = [
-    { key: 'todo', title: '待开始', hint: '已排期未动工' },
-    { key: 'doing', title: '进行中', hint: '正在推进' },
-    { key: 'review', title: '待评审', hint: '等待验收' },
-    { key: 'done', title: '已完成', hint: '本周交付' },
+    { key: 'todo', title: '待处理', hint: '已排期未动工' },
+    { key: 'doing', title: '处理中', hint: '正在推进' },
+    { key: 'review', title: '已处理', hint: '等待验收' },
+    { key: 'done', title: '已发布', hint: '本周交付' },
   ]
   return columns.map((col) => ({
     ...col,
     tasks: tasks
       .filter((t) =>
-        col.key === 'done' ? t.doneWeek === index : isOpenAt(t, index) && stateAt(t, index)?.status === col.key,
+        !t.archived &&
+        (col.key === 'done' ? t.doneWeek === index : isOpenAt(t, index) && stateAt(t, index, current)?.status === col.key),
       )
-      .sort((a, b) => a.priority.localeCompare(b.priority)),
+      .sort((a, b) => {
+        const seqA = a.seq ?? Number.MAX_SAFE_INTEGER
+        const seqB = b.seq ?? Number.MAX_SAFE_INTEGER
+        if (seqA !== seqB) return seqA - seqB
+        return a.priority.localeCompare(b.priority)
+      }),
   }))
 }
 
-export interface IssueDigest {
-  created: number
-  closed: number
-  touched: number
-  pending: number
-  regressed: number
-  open: number
-  total: number
-}
-
-export function reportMarkdown(index: number, tasks: Task[], issues?: IssueDigest): string {
-  const s = weekStats(index, tasks)
-  const r = risks(index, tasks)
+export function reportMarkdown(
+  index: number,
+  tasks: Task[],
+  at: WeekAt,
+  project: { name: string; code: string },
+): string {
+  const s = weekStats(index, tasks, at)
+  const r = risks(index, tasks, at)
   const load = teamLoad(index, tasks)
-  const next = upcoming(index, tasks)
-  const pad = (n: number) => `${n}`.padStart(2, '0')
+  const next = upcoming(index, tasks, at)
   const line = (t: Task, tail: string) => {
-    const p = projectById(t.projectId)?.code ?? ''
     const m = memberById(t.assigneeId)?.name ?? ''
-    return `- [${p}] ${t.title} —— ${m}${tail}`
+    return `- [${project.code}] ${t.title} —— ${m}${tail}`
   }
 
   const doneLines = s.done.map((t) => line(t, ''))
@@ -183,9 +181,9 @@ export function reportMarkdown(index: number, tasks: Task[], issues?: IssueDiges
     })
 
   return [
-    `# 产品研发组 · ${s.week.label}周报`,
+    `# ${project.name} · ${s.week.label}周报`,
     '',
-    `**周期** ${s.week.range}　|　**生成时间** 2026.12.04`,
+    `**周期** ${s.week.range}　|　**生成时间** ${todayISO().replace(/-/g, '.')}`,
     '',
     '## 一、本周概览',
     `- 交付任务 ${s.done.length} 项，较上周 ${s.delta >= 0 ? '+' : ''}${s.delta}`,
@@ -206,15 +204,7 @@ export function reportMarkdown(index: number, tasks: Task[], issues?: IssueDiges
     '',
     '## 六、人力投入',
     ...(loadLines.length ? loadLines : ['- 本周无在办人力']),
-    ...(issues
-      ? [
-          '',
-          '## 七、线上问题',
-          `- 本周新增 ${issues.created} 条，有更新 ${issues.touched} 条`,
-          `- 当前 ${issues.total} 条中仍有 ${issues.open} 条未关闭，待发布 ${issues.pending} 条、已回归 ${issues.regressed} 条`,
-        ]
-      : []),
     '',
-    `> 数据来源：Task Pulse · ${pad(s.week.index)}/52 周`,
+    `> 数据来源：Task Pulse · ${project.name} · 第 ${s.week.index} 周`,
   ].join('\n')
 }

@@ -1,19 +1,19 @@
 import { useEffect, useId, useRef, useState } from 'react'
 import { motion } from 'framer-motion'
-import type { Member, Priority, Project, Status } from '../data/types'
+import type { Member, Priority, Project, Status, TaskImage } from '../data/types'
 import { cn } from '../lib/utils'
 
 export const STATUS_META: Record<Status, { label: string; color: string }> = {
-  todo: { label: '待开始', color: '#9a9288' },
-  doing: { label: '进行中', color: '#ff9a6c' },
-  review: { label: '待评审', color: '#86a9d6' },
-  done: { label: '已完成', color: '#62d3a0' },
+  todo: { label: '待处理', color: 'var(--color-muted)' },
+  doing: { label: '处理中', color: 'var(--color-copper-soft)' },
+  review: { label: '已处理', color: 'var(--color-sky)' },
+  done: { label: '已发布', color: 'var(--color-mint)' },
 }
 
 export const PRIORITY_META: Record<Priority, { label: string; color: string; bg: string }> = {
-  P0: { label: 'P0', color: '#ff5e78', bg: 'rgba(255,94,120,.12)' },
-  P1: { label: 'P1', color: '#e9d3ae', bg: 'rgba(233,211,174,.1)' },
-  P2: { label: 'P2', color: '#8d867c', bg: 'rgba(141,134,124,.1)' },
+  P0: { label: 'P0', color: 'var(--color-rose)', bg: 'color-mix(in srgb, var(--color-rose) 14%, transparent)' },
+  P1: { label: 'P1', color: 'var(--color-sand)', bg: 'color-mix(in srgb, var(--color-sand) 14%, transparent)' },
+  P2: { label: 'P2', color: 'var(--color-faint)', bg: 'color-mix(in srgb, var(--color-faint) 14%, transparent)' },
 }
 
 export function Avatar({
@@ -37,8 +37,8 @@ export function Avatar({
         height: size,
         fontSize: size * 0.36,
         color: member.tint,
-        background: `${member.tint}1a`,
-        border: `1px solid ${member.tint}30`,
+        background: `color-mix(in srgb, ${member.tint} 12%, transparent)`,
+        border: `1px solid color-mix(in srgb, ${member.tint} 28%, transparent)`,
         letterSpacing: 0,
       }}
       title={`${member.name} · ${member.role}`}
@@ -51,7 +51,7 @@ export function Avatar({
 export function ProjectChip({ project }: { project?: Project }) {
   if (!project) return null
   return (
-    <span className="inline-flex items-center gap-1.5 rounded-full border border-line/80 bg-white/[0.02] px-2 py-[3px]">
+    <span className="inline-flex items-center gap-1.5 rounded-full border border-line/80 bg-veil/[0.02] px-2 py-[3px]">
       <span className="h-1.5 w-1.5 rounded-full" style={{ background: project.tint }} />
       <span className="eyebrow !text-[9.5px] !tracking-[0.12em] !text-muted">{project.code}</span>
     </span>
@@ -81,11 +81,11 @@ export function StatusDot({ status, size = 6 }: { status: Status; size?: number 
 
 export function DeltaChip({ value, unit = '' }: { value: number; unit?: string }) {
   const positive = value >= 0
-  const color = value === 0 ? '#8d867c' : positive ? '#62d3a0' : '#ff5e78'
+  const color = value === 0 ? 'var(--color-faint)' : positive ? 'var(--color-mint)' : 'var(--color-rose)'
   return (
     <span
       className="inline-flex items-center gap-1 rounded-full px-2 py-[3px] font-mono text-[10px] num"
-      style={{ color, background: `${color}14` }}
+      style={{ color, background: `color-mix(in srgb, ${color} 14%, transparent)` }}
     >
       {positive ? '▲' : '▼'} {Math.abs(value)}
       {unit}
@@ -95,7 +95,7 @@ export function DeltaChip({ value, unit = '' }: { value: number; unit?: string }
 
 export function Sparkline({
   data,
-  tone = '#ff7a45',
+  tone = 'var(--color-copper)',
   className,
   height = 34,
 }: {
@@ -137,7 +137,7 @@ export function ProgressRing({
   value,
   size = 150,
   stroke = 9,
-  tone = '#ff7a45',
+  tone = 'var(--color-copper)',
   children,
 }: {
   value: number
@@ -158,7 +158,7 @@ export function ProgressRing({
             <stop offset="100%" stopColor="#ffd7b8" />
           </linearGradient>
         </defs>
-        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="#221f1c" strokeWidth={stroke} />
+        <circle cx={size / 2} cy={size / 2} r={r} fill="none" stroke="var(--color-track)" strokeWidth={stroke} />
         <motion.circle
           cx={size / 2}
           cy={size / 2}
@@ -220,14 +220,51 @@ export function SectionHeader({
   )
 }
 
-export function MiniBar({ ratio, tone = '#ff7a45' }: { ratio: number; tone?: string }) {
+export function taskImages(images?: TaskImage[]) {
+  return (images ?? []).filter((image) => image.url.startsWith('/api/uploads/'))
+}
+
+export function TaskImageGrid({ images, compact = false }: { images?: TaskImage[]; compact?: boolean }) {
+  const list = taskImages(images)
+  if (!list.length) return null
+  if (compact) {
+    const [first, ...rest] = list
+    return (
+      <div className="relative mt-2 overflow-hidden rounded-[8px] border border-line/80">
+        <img src={first.url} alt={first.name} className="h-16 w-full object-cover" />
+        {rest.length > 0 && (
+          <span className="absolute bottom-1 right-1 rounded-full bg-black/55 px-1.5 py-[1px] font-mono text-[9px] text-white">
+            +{rest.length}
+          </span>
+        )}
+      </div>
+    )
+  }
+  return (
+    <div className="mt-3 grid grid-cols-3 gap-2">
+      {list.map((image) => (
+        <a
+          key={image.id}
+          href={image.url}
+          target="_blank"
+          rel="noreferrer"
+          className="focus-ring block overflow-hidden rounded-[8px] border border-line/80"
+        >
+          <img src={image.url} alt={image.name} className="h-20 w-full object-cover" />
+        </a>
+      ))}
+    </div>
+  )
+}
+
+export function MiniBar({ ratio, tone = 'var(--color-copper)' }: { ratio: number; tone?: string }) {
   const over = ratio > 1
   const width = Math.min(100, ratio * 100)
   return (
-    <div className="h-[5px] w-full overflow-hidden rounded-full bg-[#221f1c]">
+    <div className="h-[5px] w-full overflow-hidden rounded-full bg-track">
       <motion.div
         className="h-full rounded-full"
-        style={{ background: over ? '#ff5e78' : tone }}
+        style={{ background: over ? 'var(--color-rose)' : tone }}
         initial={{ width: 0 }}
         animate={{ width: `${width}%` }}
         transition={{ duration: 0.9, ease: [0.16, 1, 0.3, 1] }}

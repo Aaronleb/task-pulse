@@ -1,28 +1,29 @@
 import { useMemo, useState } from 'react'
 import { Check, Copy, Download, FileText, Loader2, Send, Settings2 } from 'lucide-react'
 import { reportMarkdown, risks, teamLoad, weekStats } from '../data/derive'
-import type { Task } from '../data/types'
-import { api, WEEKDAYS, type Delivery, type IssueSummary, type PublicSettings } from '../lib/api'
+import type { Project, Task } from '../data/types'
+import type { WeekAt } from '../data/weeks'
+import { api, WEEKDAYS, type Delivery, type PublicSettings } from '../lib/api'
 import { cn } from '../lib/utils'
 
 export function Report({
   weekIdx,
   tasks,
+  project,
+  at,
   settings,
   deliveries,
   online,
-  issueSummary,
-  sourceKey,
   onSent,
   onOpenSettings,
 }: {
   weekIdx: number
   tasks: Task[]
+  project: Project
+  at: WeekAt
   settings: PublicSettings | null
   deliveries: Delivery[]
   online: boolean
-  issueSummary: IssueSummary | null
-  sourceKey: string
   onSent: (delivery: Delivery) => void
   onOpenSettings: () => void
 }) {
@@ -31,25 +32,9 @@ export function Report({
   const [sending, setSending] = useState<'webhook' | 'outbox' | null>(null)
   const [result, setResult] = useState<{ ok: boolean; text: string } | null>(null)
 
-  const md = useMemo(() => {
-    const digest = issueSummary
-      ? (() => {
-          const point = issueSummary.weekly.find((w) => w.short === `W${weekIdx}`)
-          return {
-            created: point?.created ?? 0,
-            closed: point?.closed ?? 0,
-            touched: point?.touched ?? 0,
-            pending: issueSummary.byStatus.torelease ?? 0,
-            regressed: issueSummary.byStatus.regressed ?? 0,
-            open: issueSummary.open,
-            total: issueSummary.total,
-          }
-        })()
-      : undefined
-    return reportMarkdown(weekIdx, tasks, digest)
-  }, [weekIdx, tasks, issueSummary])
-  const stats = weekStats(weekIdx, tasks)
-  const riskCount = risks(weekIdx, tasks).length
+  const md = useMemo(() => reportMarkdown(weekIdx, tasks, at, project), [weekIdx, tasks, at, project])
+  const stats = weekStats(weekIdx, tasks, at)
+  const riskCount = risks(weekIdx, tasks, at).length
   const overload = teamLoad(weekIdx, tasks).filter((l) => l.ratio > 1).length
 
   const copy = async () => {
@@ -67,7 +52,7 @@ export function Report({
     const url = URL.createObjectURL(blob)
     const a = document.createElement('a')
     a.href = url
-    a.download = `产品研发组-第${weekIdx}周周报.md`
+    a.download = `${project.code}-第${weekIdx}周周报.md`
     a.click()
     URL.revokeObjectURL(url)
   }
@@ -78,7 +63,7 @@ export function Report({
     try {
       const response = await api.send({
         week: weekIdx,
-        source: sourceKey,
+        projectId: project.id,
         dryRun,
         triggeredBy: dryRun ? 'test' : 'manual',
       })
@@ -109,8 +94,8 @@ export function Report({
           <div className="mt-4 grid grid-cols-2 gap-x-3 gap-y-4">
             <Snap label="交付" value={stats.done.length} suffix="项" />
             <Snap label="在办" value={stats.open.length} suffix="项" />
-            <Snap label="交付率" value={stats.rate} suffix="%" tone="#ff9a6c" />
-            <Snap label="风险" value={riskCount} suffix="项" tone={riskCount ? '#ff5e78' : '#62d3a0'} />
+            <Snap label="交付率" value={stats.rate} suffix="%" tone="var(--color-copper-soft)" />
+            <Snap label="风险" value={riskCount} suffix="项" tone={riskCount ? 'var(--color-rose)' : 'var(--color-mint)'} />
           </div>
           <div className="mt-4 border-t border-line/60 pt-3 text-[11px] leading-relaxed text-faint">
             {overload > 0 ? `${overload} 名成员本周负载超过 100%，建议在周会调整排期。` : '本周人力负载均衡，无超载成员。'}
@@ -131,7 +116,7 @@ export function Report({
           <button
             onClick={() => send(false)}
             disabled={!online || sending !== null}
-            className="focus-ring mt-3 flex h-9 w-full items-center justify-center gap-1.5 rounded-full bg-copper text-[12.5px] font-medium text-[#1a0c06] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
+            className="focus-ring mt-3 flex h-9 w-full items-center justify-center gap-1.5 rounded-full bg-copper text-[12.5px] font-medium text-on-copper transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-40"
           >
             {sending === 'webhook' ? <Loader2 className="h-3.5 w-3.5 animate-spin" /> : <Send className="h-3.5 w-3.5" />}
             发送到飞书
@@ -164,7 +149,7 @@ export function Report({
             </div>
             <button
               onClick={onOpenSettings}
-              className="focus-ring flex items-center gap-1 rounded-full px-2 py-1 text-[11px] text-muted transition-colors hover:bg-white/[0.05] hover:text-ink"
+              className="focus-ring flex items-center gap-1 rounded-full px-2 py-1 text-[11px] text-muted transition-colors hover:bg-veil/[0.05] hover:text-ink"
             >
               <Settings2 className="h-3 w-3" />
               设置
@@ -212,19 +197,19 @@ export function Report({
         <div className="flex items-center justify-between gap-3 border-b border-line/70 px-6 py-3.5">
           <div className="flex items-center gap-2">
             <FileText className="h-3.5 w-3.5 text-copper" />
-            <span className="text-[12.5px] text-ink">产品研发组 · 第 {weekIdx} 周周报</span>
+            <span className="text-[12.5px] text-ink">{project.name} · 第 {weekIdx} 周周报</span>
             <span className="rounded-full border border-line/70 px-1.5 py-[1px] font-mono text-[9px] text-faint">
               auto
             </span>
           </div>
-          <div className="flex items-center gap-1 rounded-full border border-line/80 bg-white/[0.022] p-0.5">
+          <div className="flex items-center gap-1 rounded-full border border-line/80 bg-veil/[0.022] p-0.5">
             {(['preview', 'source'] as const).map((key) => (
               <button
                 key={key}
                 onClick={() => setTab(key)}
                 className={cn(
                   'focus-ring rounded-full px-3 py-1 text-[11px] transition-colors',
-                  tab === key ? 'bg-white/[0.07] text-ink' : 'text-faint hover:text-muted',
+                  tab === key ? 'bg-veil/[0.07] text-ink' : 'text-faint hover:text-muted',
                 )}
               >
                 {key === 'preview' ? '预览' : 'Markdown'}
@@ -257,7 +242,7 @@ function Snap({
   label,
   value,
   suffix,
-  tone = '#f2ede6',
+  tone = 'var(--color-ink)',
 }: {
   label: string
   value: number

@@ -1,23 +1,27 @@
 import { AnimatePresence, motion } from 'framer-motion'
 import { AlertCircle, Check, X } from 'lucide-react'
-import type { Status, Task } from '../data/types'
-import { fmtDate, memberById, projectById } from '../data/derive'
-import { Avatar, PRIORITY_META, ProjectChip, STATUS_META } from './ui'
+import type { Project, Status, Task } from '../data/types'
+import { fmtDate, memberById } from '../data/derive'
+import { Avatar, PRIORITY_META, ProjectChip, STATUS_META, TaskImageGrid, taskImages } from './ui'
 import { cn } from '../lib/utils'
 
 const STATUS_ORDER: Status[] = ['todo', 'doing', 'review', 'done']
 
 export function TaskDrawer({
   task,
+  project,
   onClose,
   onStatus,
   onProgress,
+  onArchive,
   readOnly,
 }: {
   task: Task | null
+  project?: Project
   onClose: () => void
   onStatus: (id: string, status: Status) => void
   onProgress: (id: string, value: number) => void
+  onArchive?: (id: string, archived: boolean) => void
   readOnly?: boolean
 }) {
   return (
@@ -33,7 +37,7 @@ export function TaskDrawer({
             onClick={onClose}
           />
           <motion.aside
-            className="fixed right-0 top-0 z-50 flex h-full w-full max-w-[440px] flex-col border-l border-line bg-[#0e0d0b]"
+            className="fixed right-0 top-0 z-50 flex h-full w-full max-w-[440px] flex-col border-l border-line bg-canvas"
             initial={{ x: 440 }}
             animate={{ x: 0 }}
             exit={{ x: 440 }}
@@ -41,7 +45,7 @@ export function TaskDrawer({
           >
             <div className="flex items-center justify-between border-b border-line/70 px-6 py-4">
               <div className="flex items-center gap-2">
-                <ProjectChip project={projectById(task.projectId)} />
+                <ProjectChip project={project} />
                 <span
                   className="rounded-[5px] px-1.5 py-[2px] font-mono text-[9.5px] tracking-wider"
                   style={{
@@ -56,7 +60,7 @@ export function TaskDrawer({
               <button
                 onClick={onClose}
                 aria-label="关闭"
-                className="focus-ring grid h-7 w-7 place-items-center rounded-full text-faint transition-colors hover:bg-white/[0.06] hover:text-ink"
+                className="focus-ring grid h-7 w-7 place-items-center rounded-full text-faint transition-colors hover:bg-veil/[0.06] hover:text-ink"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -69,7 +73,7 @@ export function TaskDrawer({
                   {task.tags.map((tag) => (
                     <span
                       key={tag}
-                      className="rounded-full border border-line/80 bg-white/[0.02] px-2 py-[2px] text-[10.5px] text-muted"
+                      className="rounded-full border border-line/80 bg-veil/[0.02] px-2 py-[2px] text-[10.5px] text-muted"
                     >
                       {tag}
                     </span>
@@ -173,23 +177,50 @@ export function TaskDrawer({
                 </Meta>
               </div>
 
-              {task.note && (
-                <div className="mt-6 rounded-[11px] border border-line/70 bg-white/[0.018] p-3">
-                  <div className="eyebrow mb-1.5">备注</div>
-                  <p className="text-[11.5px] leading-relaxed text-muted">{task.note}</p>
+              {(task.note || taskImages(task.images).length > 0) && (
+                <div className="mt-6 rounded-[11px] border border-line/70 bg-veil/[0.018] p-3">
+                  {task.note && (
+                    <>
+                      <div className="eyebrow mb-1.5">描述</div>
+                      <p className="text-[11.5px] leading-relaxed text-muted">{task.note}</p>
+                    </>
+                  )}
+                  {taskImages(task.images).length > 0 && (
+                    <>
+                      <div className={task.note ? 'eyebrow mb-1.5 mt-3' : 'eyebrow mb-1.5'}>图片</div>
+                      <TaskImageGrid images={task.images} />
+                    </>
+                  )}
                 </div>
               )}
             </div>
 
             <div className="flex items-center gap-2 border-t border-line/70 px-6 py-4">
-              <button
-                disabled={readOnly || task.status === 'done'}
-                onClick={() => onStatus(task.id, 'done')}
-                className="focus-ring flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full bg-copper text-[12.5px] font-medium text-[#1a0c06] transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-30"
-              >
-                <Check className="h-3.5 w-3.5" strokeWidth={3} />
-                标记完成
-              </button>
+              {task.archived ? (
+                <button
+                  onClick={() => onArchive?.(task.id, false)}
+                  className="focus-ring flex h-9 flex-1 items-center justify-center rounded-full border border-line text-[12.5px] text-ink hover:bg-veil/[0.04]"
+                >
+                  还原到已发布
+                </button>
+              ) : task.status === 'done' ? (
+                <button
+                  onClick={() => onArchive?.(task.id, true)}
+                  className="focus-ring flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full bg-copper text-[12.5px] font-medium text-on-copper transition-all hover:brightness-110"
+                >
+                  <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                  移入已归档
+                </button>
+              ) : (
+                <button
+                  disabled={readOnly}
+                  onClick={() => onStatus(task.id, 'done')}
+                  className="focus-ring flex h-9 flex-1 items-center justify-center gap-1.5 rounded-full bg-copper text-[12.5px] font-medium text-on-copper transition-all hover:brightness-110 disabled:cursor-not-allowed disabled:opacity-30"
+                >
+                  <Check className="h-3.5 w-3.5" strokeWidth={3} />
+                  标记完成
+                </button>
+              )}
               <button
                 onClick={onClose}
                 className="focus-ring h-9 rounded-full border border-line px-4 text-[12.5px] text-muted transition-colors hover:border-line hover:text-ink"

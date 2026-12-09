@@ -1,4 +1,4 @@
-import type { Task } from '../data/types'
+import type { Project, Task, TaskImage } from '../data/types'
 
 export interface Schedule {
   enabled: boolean
@@ -28,81 +28,9 @@ export interface Delivery {
 
 export interface ApiState {
   tasks: Task[]
+  projects: Project[]
   settings: PublicSettings
   deliveries: Delivery[]
-}
-
-export interface Issue {
-  id: number
-  seq: number
-  title: string
-  status: string
-  priority: string
-  itype: string
-  created_at: string
-  updated_at: string
-  comment_count: number
-  cover: string | null
-}
-
-export interface IssueWeek {
-  short: string
-  created: number
-  closed: number
-  touched: number
-}
-
-export interface SourceMeta {
-  key: string
-  label: string
-  database: string
-  remote: string
-  importedAt: string
-  counts: { issues: number; comments: number; attachments: number }
-}
-
-export interface IssueComment {
-  id: number
-  issue_id: number
-  author: string | null
-  content: string | null
-  created_at: string
-}
-
-export interface IssueAttachment {
-  id: number
-  issue_id: number
-  filename: string | null
-  filepath: string | null
-  created_at: string
-}
-
-export interface IssueDetail {
-  id: number
-  seq: number
-  title: string
-  status: string
-  priority: string
-  itype: string
-  description: string | null
-  solution: string | null
-  created_at: string
-  updated_at: string
-  comments: IssueComment[]
-  attachments: IssueAttachment[]
-  remote: string
-}
-
-export interface IssueSummary {
-  source: string
-  fetchedAt: string
-  total: number
-  open: number
-  closed: number
-  byStatus: Record<string, number>
-  byType: Record<string, number>
-  byPriority: Record<string, number>
-  weekly: IssueWeek[]
 }
 
 const BASE = '/api'
@@ -122,23 +50,39 @@ async function request<T>(path: string, init?: RequestInit): Promise<T> {
 export const api = {
   state: () => request<ApiState>('/state'),
   saveTasks: (tasks: Task[]) => request<{ ok: boolean }>('/tasks', { method: 'PUT', body: JSON.stringify({ tasks }) }),
+  saveProjects: (projects: Project[]) =>
+    request<{ ok: boolean }>('/projects', { method: 'PUT', body: JSON.stringify({ projects }) }),
   saveSettings: (payload: { channel: string; webhookUrl?: string; schedule: Schedule }) =>
     request<PublicSettings>('/settings', { method: 'PUT', body: JSON.stringify(payload) }),
-  send: (payload: { week: number; source?: string; dryRun?: boolean; triggeredBy?: 'manual' | 'schedule' | 'test' }) =>
+  send: (payload: { week: number; projectId: string; dryRun?: boolean; triggeredBy?: 'manual' | 'schedule' | 'test' }) =>
     request<{ ok: boolean; mode: 'webhook' | 'outbox'; detail: string; delivery: Delivery }>('/report/send', {
       method: 'POST',
       body: JSON.stringify(payload),
     }),
-  projects: () => request<{ sources: SourceMeta[] }>('/projects'),
-  issues: (source?: string) =>
-    request<{ issues: Issue[]; summary: IssueSummary }>(`/issues${source ? `?source=${encodeURIComponent(source)}` : ''}`),
-  issueDetail: (seq: number, source?: string) =>
-    request<IssueDetail>(`/issues/${seq}${source ? `?source=${encodeURIComponent(source)}` : ''}`),
   preview: (week: number) =>
     request<{ week: number; markdown: string; card: unknown; channel: string }>('/report/preview', {
       method: 'POST',
       body: JSON.stringify({ week }),
     }),
+  uploadImage: async (file: File): Promise<TaskImage> => {
+    const response = await fetch(`/api/uploads?name=${encodeURIComponent(file.name)}`, {
+      method: 'POST',
+      headers: { 'content-type': file.type },
+      body: file,
+    })
+    if (!response.ok) {
+      const text = await response.text().catch(() => '')
+      let message = response.status === 413 ? '单张图片不能超过 8MB' : '图片上传失败'
+      try {
+        const parsed = JSON.parse(text) as { error?: string }
+        if (parsed.error) message = parsed.error
+      } catch {
+        /* 非 JSON 错误页时用上面的默认文案 */
+      }
+      throw new Error(message)
+    }
+    return (await response.json()) as TaskImage
+  },
 }
 
 export const WEEKDAYS = ['周日', '周一', '周二', '周三', '周四', '周五', '周六']

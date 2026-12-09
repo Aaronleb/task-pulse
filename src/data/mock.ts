@@ -1,57 +1,47 @@
-import type { Member, Project, Task, Week } from './types'
-
-export const CURRENT_WEEK = 49
-
-const WEEK_MS = 7 * 86_400_000
-
-function mondayOfCurrentWeek(): Date {
-  // 2026-11-30 是第 49 周的周一
-  return new Date(2026, 10, 30)
-}
-
-function iso(d: Date) {
-  const y = d.getFullYear()
-  const m = `${d.getMonth() + 1}`.padStart(2, '0')
-  const day = `${d.getDate()}`.padStart(2, '0')
-  return `${y}-${m}-${day}`
-}
-
-function md(d: Date) {
-  return `${d.getMonth() + 1}.${`${d.getDate()}`.padStart(2, '0')}`
-}
-
-export const weeks: Week[] = Array.from({ length: 8 }, (_, i) => {
-  const index = CURRENT_WEEK - 7 + i
-  const start = new Date(mondayOfCurrentWeek().getTime() - (CURRENT_WEEK - index) * WEEK_MS)
-  const end = new Date(start.getTime() + 6 * 86_400_000)
-  return {
-    index,
-    label: `第 ${index} 周`,
-    short: `W${index}`,
-    range: `${md(start)} – ${md(end)}`,
-    start: iso(start),
-    end: iso(end),
-  }
-})
-
-export function weekByIndex(index: number): Week {
-  return weeks.find((w) => w.index === index) ?? weeks[weeks.length - 1]
-}
+import type { Member, Project, Task } from './types'
 
 export const members: Member[] = [
-  { id: 'm1', name: '陈可', role: '产品负责人', initials: 'CK', tint: '#ff9a6c' },
-  { id: 'm2', name: '李然', role: '前端', initials: 'LR', tint: '#86a9d6' },
-  { id: 'm3', name: '王喆', role: '后端', initials: 'WZ', tint: '#62d3a0' },
-  { id: 'm4', name: '赵晓', role: '设计', initials: 'ZX', tint: '#e9d3ae' },
-  { id: 'm5', name: '周牧', role: '数据', initials: 'ZM', tint: '#b7a4e8' },
-  { id: 'm6', name: '孙一', role: '测试', initials: 'SY', tint: '#d99b8a' },
+  { id: 'm1', name: '陈可', role: '产品负责人', initials: 'CK', tint: 'var(--tint-m1)' },
+  { id: 'm2', name: '李然', role: '前端', initials: 'LR', tint: 'var(--tint-m2)' },
+  { id: 'm3', name: '王喆', role: '后端', initials: 'WZ', tint: 'var(--tint-m3)' },
+  { id: 'm4', name: '赵晓', role: '设计', initials: 'ZX', tint: 'var(--tint-m4)' },
+  { id: 'm5', name: '周牧', role: '数据', initials: 'ZM', tint: 'var(--tint-m5)' },
+  { id: 'm6', name: '孙一', role: '测试', initials: 'SY', tint: 'var(--tint-m6)' },
 ]
 
 export const projects: Project[] = [
-  { id: 'p_mob', name: '移动端改版', code: 'MOB', tint: '#ff7a45' },
-  { id: 'p_dash', name: '数据看板 2.0', code: 'DASH', tint: '#86a9d6' },
-  { id: 'p_pay', name: '支付链路重构', code: 'PAY', tint: '#62d3a0' },
+  {
+    id: 'p_mob',
+    name: '移动端改版',
+    code: 'MOB',
+    tint: 'var(--tint-p-mob)',
+    createdAt: '2026-10-12',
+    summary: '首页与下单链路的移动端改版',
+  },
+  {
+    id: 'p_dash',
+    name: '数据看板 2.0',
+    code: 'DASH',
+    tint: 'var(--tint-p-dash)',
+    createdAt: '2026-10-19',
+    summary: '指标、留存与导出',
+  },
+  {
+    id: 'p_pay',
+    name: '支付链路重构',
+    code: 'PAY',
+    tint: 'var(--tint-p-pay)',
+    createdAt: '2026-10-12',
+    summary: '网关、对账与灰度',
+  },
 ]
+
+/** 种子任务仍按旧日历周书写，导出前折成项目内周次。 */
+const LEGACY_WEEK_ORIGIN: Record<string, number> = {
+  p_mob: 41,
+  p_pay: 41,
+  p_dash: 42,
+}
 
 let seq = 0
 type TaskSeed = Omit<Task, 'id'>
@@ -86,7 +76,7 @@ const done = (
     ...extra,
   })
 
-export const seedTasks: Task[] = [
+const rawTasks: Task[] = [
   // ── 第 42 周
   done('支付渠道对账单解析', 'p_pay', 'm3', 42, 5, '2026-10-16', { priority: 'P0', tags: ['支付'] }),
   done('首页信息流性能优化', 'p_mob', 'm2', 42, 3, '2026-10-16', { tags: ['性能'] }),
@@ -323,18 +313,27 @@ export const seedTasks: Task[] = [
   }),
 ]
 
+export const seedTasks: Task[] = rawTasks.map((task) => {
+  const origin = LEGACY_WEEK_ORIGIN[task.projectId] ?? 41
+  return {
+    ...task,
+    createdWeek: task.createdWeek - origin,
+    doneWeek: task.doneWeek == null ? null : task.doneWeek - origin,
+  }
+})
+
 export interface Milestone {
   date: string
   title: string
   detail: string
   tone: 'copper' | 'mint' | 'sky' | 'faint'
+  projectId: string
 }
 
 export const milestones: Milestone[] = [
-  { date: '12.01', title: '支付灰度放量至 30%', detail: 'PAY · 王喆', tone: 'mint' },
-  { date: '12.04', title: '第 49 周周报生成', detail: '全员 · 自动汇总', tone: 'copper' },
-  { date: '12.06', title: '周会：版本排期对齐', detail: '产品 + 研发', tone: 'faint' },
-  { date: '12.08', title: '移动端深色模式提测', detail: 'MOB · 李然', tone: 'sky' },
-  { date: '12.11', title: '支付链路全量上线', detail: 'PAY · 里程碑', tone: 'copper' },
-  { date: '12.15', title: '看板 2.0 内测发版', detail: 'DASH · 周牧', tone: 'faint' },
+  { date: '12.02', title: '支付灰度放量至 30%', detail: '王喆', tone: 'mint', projectId: 'p_pay' },
+  { date: '12.08', title: '深色模式提测', detail: '李然', tone: 'sky', projectId: 'p_mob' },
+  { date: '12.11', title: '支付链路全量上线', detail: '里程碑', tone: 'copper', projectId: 'p_pay' },
+  { date: '12.14', title: 'A/B 分流上线', detail: '陈可', tone: 'copper', projectId: 'p_mob' },
+  { date: '12.15', title: '看板 2.0 内测发版', detail: '周牧', tone: 'faint', projectId: 'p_dash' },
 ]

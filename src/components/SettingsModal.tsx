@@ -68,7 +68,7 @@ export function SettingsModal({
             onClick={onClose}
           />
           <motion.div
-            className="fixed left-1/2 top-1/2 z-[61] w-[min(94vw,560px)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[18px] border border-line bg-[#121110] shadow-[0_40px_120px_-40px_rgba(0,0,0,.95)]"
+            className="fixed left-1/2 top-1/2 z-[61] w-[min(94vw,560px)] -translate-x-1/2 -translate-y-1/2 overflow-hidden rounded-[18px] border border-line bg-surface shadow-[0_40px_120px_-40px_rgba(0,0,0,.45)]"
             initial={{ opacity: 0, scale: 0.97, y: 8 }}
             animate={{ opacity: 1, scale: 1, y: 0 }}
             exit={{ opacity: 0, scale: 0.98, y: 6 }}
@@ -82,7 +82,7 @@ export function SettingsModal({
               <button
                 onClick={onClose}
                 aria-label="关闭"
-                className="focus-ring grid h-7 w-7 place-items-center rounded-full text-faint transition-colors hover:bg-white/[0.06] hover:text-ink"
+                className="focus-ring grid h-7 w-7 place-items-center rounded-full text-faint transition-colors hover:bg-veil/[0.06] hover:text-ink"
               >
                 <X className="h-4 w-4" />
               </button>
@@ -127,7 +127,7 @@ export function SettingsModal({
                     </span>
                   )}
                 </div>
-                <div className="flex items-center gap-2 rounded-[10px] border border-line/80 bg-white/[0.022] px-3 transition-colors focus-within:border-copper/45">
+                <div className="flex items-center gap-2 rounded-[10px] border border-line/80 bg-veil/[0.022] px-3 transition-colors focus-within:border-copper/45">
                   <input
                     type={reveal ? 'text' : 'password'}
                     value={webhookUrl}
@@ -159,13 +159,13 @@ export function SettingsModal({
                     onClick={() => setSchedule((s) => ({ ...s, enabled: !s.enabled }))}
                     className={cn(
                       'relative h-[20px] w-[36px] rounded-full transition-colors',
-                      schedule.enabled ? 'bg-copper' : 'bg-[#2b2825]',
+                      schedule.enabled ? 'bg-copper' : 'bg-track',
                     )}
                     aria-label="开启或关闭定时推送"
                   >
                     <span
                       className={cn(
-                        'absolute top-[2px] h-[16px] w-[16px] rounded-full bg-[#0a0908] transition-all',
+                        'absolute top-[2px] h-[16px] w-[16px] rounded-full bg-surface shadow-[0_1px_2px_rgba(40,24,12,.25)] transition-all',
                         schedule.enabled ? 'left-[18px]' : 'left-[2px]',
                       )}
                     />
@@ -177,7 +177,7 @@ export function SettingsModal({
                       value={schedule.weekday}
                       disabled={!schedule.enabled}
                       onChange={(e) => setSchedule((s) => ({ ...s, weekday: Number(e.target.value) }))}
-                      className="h-9 w-full rounded-[9px] border border-line/80 bg-[#171512] px-2.5 text-[12px] text-ink outline-none"
+                      className="h-9 w-full rounded-[9px] border border-line/80 bg-raised px-2.5 text-[12px] text-ink outline-none"
                     >
                       {WEEKDAYS.map((label, index) => (
                         <option key={label} value={index}>
@@ -191,7 +191,7 @@ export function SettingsModal({
                       value={schedule.hour}
                       disabled={!schedule.enabled}
                       onChange={(e) => setSchedule((s) => ({ ...s, hour: Number(e.target.value) }))}
-                      className="h-9 w-full rounded-[9px] border border-line/80 bg-[#171512] px-2.5 text-[12px] text-ink outline-none"
+                      className="h-9 w-full rounded-[9px] border border-line/80 bg-raised px-2.5 text-[12px] text-ink outline-none"
                     >
                       {Array.from({ length: 24 }, (_, i) => (
                         <option key={i} value={i}>
@@ -205,7 +205,7 @@ export function SettingsModal({
                       value={schedule.minute}
                       disabled={!schedule.enabled}
                       onChange={(e) => setSchedule((s) => ({ ...s, minute: Number(e.target.value) }))}
-                      className="h-9 w-full rounded-[9px] border border-line/80 bg-[#171512] px-2.5 text-[12px] text-ink outline-none"
+                      className="h-9 w-full rounded-[9px] border border-line/80 bg-raised px-2.5 text-[12px] text-ink outline-none"
                     >
                       {[0, 15, 30, 45].map((m) => (
                         <option key={m} value={m}>
@@ -253,7 +253,7 @@ export function SettingsModal({
                 <button
                   onClick={save}
                   disabled={busy !== null}
-                  className="focus-ring flex h-9 items-center gap-1.5 rounded-full bg-copper px-4 text-[12.5px] font-medium text-[#1a0c06] transition-all hover:brightness-110 disabled:opacity-50"
+                  className="focus-ring flex h-9 items-center gap-1.5 rounded-full bg-copper px-4 text-[12.5px] font-medium text-on-copper transition-all hover:brightness-110 disabled:opacity-50"
                 >
                   {busy === 'save' && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
                   保存

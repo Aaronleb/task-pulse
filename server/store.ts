@@ -1,10 +1,12 @@
 import { existsSync, mkdirSync, readFileSync, renameSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
-import type { Task } from '../src/data/types'
-import { seedTasks } from '../src/data/mock'
+import type { Project, Task } from '../src/data/types'
+import { projects as seedProjects, seedTasks } from '../src/data/mock'
+import { normalizeProjects, normalizeTasks } from '../src/data/normalize'
 
 const DATA_DIR = join(process.cwd(), 'data')
 const TASKS_FILE = join(DATA_DIR, 'tasks.json')
+const PROJECTS_FILE = join(DATA_DIR, 'projects.json')
 const SETTINGS_FILE = join(DATA_DIR, 'settings.json')
 const DELIVERIES_FILE = join(DATA_DIR, 'deliveries.json')
 
@@ -62,8 +64,26 @@ function writeJson(path: string, value: unknown) {
 }
 
 export function getTasks(): Task[] {
-  const tasks = readJson<Task[]>(TASKS_FILE, [])
-  return tasks.length ? tasks : seedTasks
+  const stored = readJson<Task[]>(TASKS_FILE, [])
+  const tasks = normalizeTasks(stored.length ? stored : seedTasks)
+  if (stored.length && JSON.stringify(stored) !== JSON.stringify(tasks)) saveTasks(tasks)
+  return tasks
+}
+
+export function getProjects(): Project[] {
+  const stored = readJson<Project[]>(PROJECTS_FILE, [])
+  const projects = normalizeProjects(stored.length ? stored : seedProjects)
+  if (stored.length && JSON.stringify(stored) !== JSON.stringify(projects)) saveProjects(projects)
+  return projects
+}
+
+export function saveProjects(projects: Project[]) {
+  writeJson(PROJECTS_FILE, projects)
+}
+
+export function deleteProject(id: string) {
+  saveProjects(getProjects().filter((project) => project.id !== id))
+  saveTasks(getTasks().filter((task) => task.projectId !== id))
 }
 
 export function saveTasks(tasks: Task[]) {

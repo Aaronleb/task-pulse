@@ -1,6 +1,7 @@
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react'
 import type { Week } from '../data/types'
 import { cn } from '../lib/utils'
+import { ThemeToggle } from './ThemeToggle'
 
 export function Topbar({
   title,
@@ -33,8 +34,9 @@ export function Topbar({
       </div>
 
       <div className="ml-auto flex items-center gap-2.5">
+        <ThemeToggle />
         {onQuery && (
-          <label className="group hidden h-9 w-[196px] items-center gap-2 rounded-full border border-line/80 bg-white/[0.022] px-3 transition-colors focus-within:border-copper/45 md:flex">
+          <label className="group hidden h-9 w-[196px] items-center gap-2 rounded-full border border-line/80 bg-veil/[0.022] px-3 transition-colors focus-within:border-copper/45 md:flex">
             <Search className="h-3.5 w-3.5 shrink-0 text-faint" strokeWidth={1.9} />
             <input
               id="task-search"
@@ -47,13 +49,13 @@ export function Topbar({
           </label>
         )}
 
-        <div className="flex items-center gap-0.5 rounded-full border border-line/80 bg-white/[0.022] p-1">
+        <div className="flex items-center gap-0.5 rounded-full border border-line/80 bg-veil/[0.022] p-1">
           <button
             onClick={onPrev}
             disabled={!canPrev}
             aria-label="上一周"
             className={cn(
-              'focus-ring grid h-7 w-7 place-items-center rounded-full text-muted transition-colors hover:bg-white/[0.06] hover:text-ink',
+              'focus-ring grid h-7 w-7 place-items-center rounded-full text-muted transition-colors hover:bg-veil/[0.06] hover:text-ink',
               !canPrev && 'pointer-events-none opacity-25',
             )}
           >
@@ -68,7 +70,7 @@ export function Topbar({
             disabled={!canNext}
             aria-label="下一周"
             className={cn(
-              'focus-ring grid h-7 w-7 place-items-center rounded-full text-muted transition-colors hover:bg-white/[0.06] hover:text-ink',
+              'focus-ring grid h-7 w-7 place-items-center rounded-full text-muted transition-colors hover:bg-veil/[0.06] hover:text-ink',
               !canNext && 'pointer-events-none opacity-25',
             )}
           >

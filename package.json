@@ -9,9 +9,7 @@
     "dev:api": "tsx watch server/index.ts",
     "build": "tsc --noEmit && vite build",
     "start": "tsx server/index.ts",
-    "preview": "vite preview --port 4319",
-    "export:issues": "tsx scripts/export-issues.ts",
-    "import:issues": "tsx scripts/import-issues.ts"
+    "preview": "vite preview --port 4319"
   },
   "dependencies": {
     "@fontsource-variable/inter-tight": "^5.2.5",

@@ -1,7 +1,7 @@
 import { AlertCircle } from 'lucide-react'
 import type { Project, Status, Task } from '../data/types'
 import { fmtDate, memberById } from '../data/derive'
-import { Avatar, MiniBar, PriorityBadge, ProjectChip } from './ui'
+import { Avatar, MiniBar, PriorityBadge, ProjectChip, TaskImageGrid } from './ui'
 import { cn } from '../lib/utils'
 
 export function TaskCard({
@@ -11,6 +11,7 @@ export function TaskCard({
   onOpen,
   onDragStart,
   dragging,
+  onArchive,
 }: {
   task: Task
   project?: Project
@@ -18,6 +19,7 @@ export function TaskCard({
   onOpen: () => void
   onDragStart: () => void
   dragging: boolean
+  onArchive?: () => void
 }) {
   const member = memberById(task.assigneeId)
   const done = status === 'done'
@@ -31,8 +33,8 @@ export function TaskCard({
       }}
       onClick={onOpen}
       className={cn(
-        'group cursor-grab rounded-[13px] border border-line/80 bg-[#131110] p-3 transition-all duration-150',
-        'hover:-translate-y-[1px] hover:border-line hover:bg-[#171513] hover:shadow-[0_14px_28px_-20px_rgba(0,0,0,.9)]',
+        'group cursor-grab rounded-[13px] border border-line/80 bg-surface p-3 transition-all duration-150',
+        'hover:-translate-y-[1px] hover:border-line hover:bg-raised hover:shadow-[0_14px_28px_-20px_rgba(40,24,12,.35)]',
         'active:cursor-grabbing',
         dragging && 'opacity-40',
         done && 'opacity-70 hover:opacity-100',
@@ -47,12 +49,14 @@ export function TaskCard({
       </div>
 
       <p className={cn('mt-2 text-[12.5px] leading-[1.45]', done ? 'text-muted' : 'text-ink/90')}>
+        {task.seq != null && <span className="mr-1 font-mono text-[10.5px] text-faint">#{task.seq}</span>}
         {task.title}
       </p>
+      <TaskImageGrid images={task.images} compact />
 
       {!done && task.progress > 0 && (
         <div className="mt-2.5 flex items-center gap-2">
-          <MiniBar ratio={task.progress / 100} tone={project?.tint ?? '#ff7a45'} />
+          <MiniBar ratio={task.progress / 100} tone={project?.tint ?? 'var(--color-copper)'} />
           <span className="num w-[26px] shrink-0 text-right text-[9.5px] text-faint">{task.progress}%</span>
         </div>
       )}
@@ -62,7 +66,18 @@ export function TaskCard({
           <Avatar member={member} size={19} />
           <span className="font-mono text-[10px] text-faint">{fmtDate(task.due)}</span>
         </div>
-        {done ? (
+        {done && onArchive ? (
+          <button
+            type="button"
+            onClick={(event) => {
+              event.stopPropagation()
+              onArchive()
+            }}
+            className="focus-ring rounded-full border border-mint/30 px-2 py-[1px] text-[10px] text-mint hover:bg-mint/10"
+          >
+            归档
+          </button>
+        ) : done ? (
           <span className="font-mono text-[9px] tracking-wide text-mint/80">DONE</span>
         ) : (
           task.tags[0] && (

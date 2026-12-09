@@ -14,6 +14,16 @@ export interface Project {
   name: string
   code: string
   tint: string
+  /** 项目新增日。第 1 周从这一天所在的自然周算起。 */
+  createdAt: string
+  summary: string
+}
+
+/** 问题附图。文件在服务端，这里只留可回看的地址。 */
+export interface TaskImage {
+  id: string
+  name: string
+  url: string
 }
 
 export interface Task {
@@ -33,6 +43,11 @@ export interface Task {
   blocked?: string
   reviewer?: string
   note?: string
+  /** 看板序号，越小越靠前。录入问题时可手填，留空则自动编号。 */
+  seq?: number
+  /** 已发布后收入「已归档」，不再出现在看板列里。 */
+  archived?: boolean
+  images?: TaskImage[]
 }
 
 export interface Week {
