@@ -235,6 +235,12 @@ export function App() {
     setView(archived ? 'archive' : 'board')
   }
 
+  const saveProjectNotes = (projectId: string, notes: string) => {
+    setProjects((list) =>
+      list.map((project) => (project.id === projectId ? { ...project, notes: notes || undefined } : project)),
+    )
+  }
+
   const saveProject = (draft: ProjectDraft) => {
     if (draft.id) {
       setProjects((list) =>
@@ -400,11 +406,11 @@ export function App() {
                   <Overview
                     weekIdx={weekIdx}
                     tasks={scoped}
-                    projectId={active.id}
-                    code={active.code}
+                    project={active}
                     weeks={clock.weeks}
                     at={clock.at}
                     onSelect={setSelectedId}
+                    onSaveNotes={saveProjectNotes}
                   />
                 )}
                 {view === 'report' && (

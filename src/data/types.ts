@@ -17,6 +17,8 @@ export interface Project {
   /** 项目新增日。第 1 周从这一天所在的自然周算起。 */
   createdAt: string
   summary: string
+  /** 项目补充信息（环境入口、测试账号等），可在总览页直接维护。 */
+  notes?: string
 }
 
 /** 问题附图。文件在服务端，这里只留可回看的地址。 */
